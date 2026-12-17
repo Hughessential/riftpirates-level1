@@ -29,6 +29,11 @@ and lighting/sound previews. Test progress is never banked.
 See [the Testing Grounds guide](TESTING_GROUNDS.md) and [tuning extension guide](docs/testing-grounds-tuning.md).
 Run the checks with `npm run test:lab` and `npm run test:workspace`.
 
+**[The Crucible](CRUCIBLE.md)** is the experimental open-space arena in Testing Grounds.
+Open [the arena launch panel](http://127.0.0.1:8000/?lab=1&arena=crucible) and choose
+**Launch solo** for a bot duel. For private matches start `npm run arena:server` in a second
+terminal. See the [two-computer LAN guide](docs/crucible-network.md) for trusted-network play.
+
 Use **CHANGE SHIP** on the title screen to browse the six supplied voxel hulls.
 The hangar shows their actual recolored geometry; all ships share identical
 handling, weapons, health, shields and collision bounds. Selection is remembered

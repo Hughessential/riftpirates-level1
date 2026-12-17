@@ -96,7 +96,10 @@ export function header(title, main = false) {
 }
 
 export class WorkspaceWindows {
-  constructor(panel, metricKeys) {
+  constructor(panel, metricKeys, { storageKey = KEY, home = 'pilot' } = {}) {
+    this.storageKey = storageKey;
+    this.home = home;
+    this.events = new AbortController();
     this.panel = panel;
     this.root = panel.root;
     this.lab = panel.testing;
@@ -104,16 +107,16 @@ export class WorkspaceWindows {
     this.nodes = new Map([['main', panel.dialog]]);
     this.previous = new Map();
     this.order = 1;
-    this.state = defaults();
+    this.state = { ...defaults(), tab:home };
     this.saved = new Map();
     this.bind();
     try {
-      const stored = JSON.parse(localStorage.getItem(KEY));
+      const stored = JSON.parse(localStorage.getItem(this.storageKey));
       for (const record of stored?.saved || []) {
         const layout = this.parse(record);
         if (layout && this.saved.size < 30) this.saved.set(layout.name, layout);
       }
-      this.state = this.parse(stored?.current) || defaults();
+      this.state = this.parse(stored?.current) || this.state;
     } catch { /* private or damaged storage */ }
   }
 
@@ -123,7 +126,7 @@ export class WorkspaceWindows {
   persist() {
     clearTimeout(this.saveTimer);
     try {
-      localStorage.setItem(KEY, JSON.stringify({ current:this.record(), saved:[...this.saved.values()].map(v => this.record(v)) }));
+      localStorage.setItem(this.storageKey, JSON.stringify({ current:this.record(), saved:[...this.saved.values()].map(v => this.record(v)) }));
       return true;
     } catch { return false; }
   }
@@ -145,7 +148,7 @@ export class WorkspaceWindows {
     const [tab, ...extra] = layouts[name];
     const state = defaults();
     state.name = name;
-    state.tab = tab;
+    state.tab = name === 'Default' ? this.home : tab;
     if (name !== 'Default') {
       state.favorites = [...this.state.favorites];
       state.pins = [...this.state.pins];
@@ -288,13 +291,13 @@ export class WorkspaceWindows {
     this.root.dataset.density = s.density;
     for (const k of ['background','blur','scale','font','accent']) this.root.style.setProperty('--lab-' + k, s[k]);
     const open = t.developer && t.panelOpen && !this.hidden;
-    const view = this.viewport(), pins = this.root.querySelector('#labPins');
+    const view = this.viewport(), pins = this.root.querySelector('#labPins,.crPins');
     pins.style.left = view.x + view.width / 2 + 'px';
     pins.style.bottom = innerHeight - view.y - view.height + 14 + 'px';
     pins.style.maxWidth = Math.max(1,view.width - 16) + 'px';
     this.panel.dialog.open = open;
     this.panel.badge.hidden = !t.developer || open;
-    this.root.querySelector('#labRecover').hidden = !open || !this.clickThrough;
+    this.root.querySelector('#labRecover,.crRecover').hidden = !open || !this.clickThrough;
     for (const [id, node] of this.nodes) {
       const win = s.windows[id];
       node.hidden = !open;
@@ -367,12 +370,13 @@ export class WorkspaceWindows {
       if (e.target.closest('.labHeader') && !e.target.closest('button,input,select')) this.command(e.target.closest('[data-panel]'), 'maximize');
       if (e.target.type === 'number') e.target.select();
     });
+    const { signal } = this.events;
     document.addEventListener('pointerdown', e => {
       if (!this.lab.developer) return;
       for (const menu of this.root.querySelectorAll('.labDockMenu:not([hidden]),.labMore:not([hidden])')) {
         if (!menu.contains(e.target) && !e.target.closest('[data-window=dock],#labMore')) menu.hidden = true;
       }
-    }, true);
+    }, { capture:true, signal });
     this.root.addEventListener('pointerdown', e => {
       const node = e.target.closest('[data-panel]');
       if (!node || e.button || this.gesture) return;
@@ -396,16 +400,22 @@ export class WorkspaceWindows {
     for (const name of ['pointerup','lostpointercapture','pointercancel']) this.root.addEventListener(name, e => {
       if (this.gesture?.pointer === e.pointerId) this.end();
     });
-    window.addEventListener('blur', () => this.end());
+    window.addEventListener('blur', () => this.end(), {signal});
     const fit = () => {
       if (!this.lab.developer) return;
       this.end();
       this.sync();
     };
-    window.addEventListener('resize', fit);
-    document.addEventListener('fullscreenchange', fit);
-    window.visualViewport?.addEventListener('resize', fit);
-    window.addEventListener('pagehide', () => { if (this.lab.developer) this.persist(); });
+    window.addEventListener('resize', fit, {signal});
+    document.addEventListener('fullscreenchange', fit, {signal});
+    window.visualViewport?.addEventListener('resize', fit, {signal});
+    window.addEventListener('pagehide', () => { if (this.lab.developer) this.persist(); }, {signal});
+  }
+
+  dispose() {
+    this.end();
+    this.events.abort();
+    clearTimeout(this.saveTimer);
   }
 
   move() {

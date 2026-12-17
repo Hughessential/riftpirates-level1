@@ -236,7 +236,7 @@ export class Game {
   }
 
   _resize() {
-    const view = this.testingPanel?.windows?.viewport() || { x: 0, y: 0, width: innerWidth, height: innerHeight };
+    const view = this.arena?.windows?.viewport() || this.testingPanel?.windows?.viewport() || { x: 0, y: 0, width: innerWidth, height: innerHeight };
     const { x, y, width, height } = view;
     this.viewport = view;
     this.display = displayMetrics(width, height, devicePixelRatio, this.renderer.capabilities.maxTextureSize);
@@ -272,7 +272,7 @@ export class Game {
   _syncRenderResolution(resizeRenderer = false) {
     const testingScale = this.testing?.getTuning('renderScale') ?? 1;
     const textureLimit = this.renderer.capabilities.maxTextureSize / Math.max(this.display.width, this.display.height);
-    const pixelRatio = Math.min(textureLimit,
+    const pixelRatio = this.arena?.pixelRatio ?? Math.min(textureLimit,
       this.display.pixelRatio * this.adaptiveResolution.scale * testingScale);
     this.renderer.setPixelRatio(pixelRatio);
     if (resizeRenderer) this.renderer.setSize(this.display.width, this.display.height);
@@ -431,6 +431,10 @@ export class Game {
   }
 
   syncMusicPause() {
+    if (this.arena) {
+      Audio2.setMusicPaused('background',document.hidden);
+      return this.arena.syncMusic();
+    }
     this.ultraUltimate?.syncAudio(true);
     Audio2.setMusicPaused('game', this.paused);
     Audio2.setMusicPaused('lab', this.testing.audioPaused);
@@ -626,6 +630,7 @@ export class Game {
   }
 
   togglePause({ showMenu = true } = {}) {
+    if (this.arena) return;
     if (this.testing.session) return;
     if (!this.running) return;
     if (this.director.state === STATE.DYING) return;
@@ -674,6 +679,7 @@ export class Game {
   }
 
   update(rawDt, presentationDt = rawDt) {
+    if (this.arena) return this.arena.update(rawDt, presentationDt);
     // Audio and authored VFX retain real-time cadence when gameplay dt is capped.
     this.realDt = presentationDt;
     this._presentationDt = Math.max(0, Number.isFinite(presentationDt) ? presentationDt : rawDt);

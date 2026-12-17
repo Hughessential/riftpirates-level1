@@ -46,7 +46,14 @@
     "test:ultra-audio": "node tests/ultra-audio.mjs && node tests/ultra-audio-browser.mjs",
     "test:ultra-visual": "node tests/ultra-visual.mjs",
     "test:ultra-production": "node tests/ultra-production.mjs",
-    "test:patches": "node tests/patches-panel.mjs"
+    "test:patches": "node tests/patches-panel.mjs",
+    "arena": "vite --host 127.0.0.1 --port 8000",
+    "arena:server": "node server/index.js",
+    "arena:lan": "node server/index.js --lan",
+    "test:arena": "node tests/crucible-world.mjs && node tests/crucible-simulation.mjs && node tests/crucible-browser.mjs",
+    "test:arena:network": "node tests/crucible-network.mjs && node tests/crucible-multiplayer.mjs",
+    "test:arena:perf": "node tests/crucible-performance.mjs",
+    "shots:arena": "node tests/crucible-browser.mjs --shots"
   },
   "private": true,
   "devDependencies": {
@@ -54,6 +61,7 @@
     "vite": "^8.3.8"
   },
   "dependencies": {
-    "three": "^0.187.0"
+    "three": "^0.187.0",
+    "ws": "^8.23.0"
   }
 }

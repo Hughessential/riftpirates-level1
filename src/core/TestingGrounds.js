@@ -175,7 +175,24 @@ export class TestingGrounds {
     this.setPanelOpen(this.game.testingPanel?.windows?.state.visible ?? true);
   }
 
+  async enterCrucible() {
+    const g = this.game;
+    if (!this.active || this.session || !g.testingPanel?.unlocked || g.arena || this.loadingArena) return;
+    this.loadingArena = true;
+    try {
+      const { ArenaController } = await import('../arena/ArenaController.js');
+      if (!this.active || this.session || g.arena) return;
+      g.arena = new ArenaController(g);
+      g.arena.enter();
+    } catch (error) {
+      g.arena?.dispose();
+      g.testingPanel.status('Arena unavailable · ' + error.message);
+      console.error(error);
+    } finally { this.loadingArena = false; }
+  }
+
   deactivate() {
+    this.game.arena?.dispose();
     this.inspector.reset();
     this.game.player.labFrozen = false;
     this.game.player.reticle.position.set(0,.05,-26);

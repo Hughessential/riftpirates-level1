@@ -171,4 +171,8 @@ requestAnimationFrame(frame);
 
 // expose for debugging in the console
 window.RIFT = game;
-if (new URLSearchParams(location.search).get('lab') === '1') game.testing.enter();
+const params = new URLSearchParams(location.search);
+if (params.get('lab') === '1') {
+  game.testing.enter();
+  if (params.get('arena') === 'crucible') game.testing.enterCrucible();
+}

@@ -145,6 +145,13 @@ export class TestingGroundsPanel {
     this.badge.addEventListener('click', () => this.open());
     this.root.append(this.badge);
 
+    for (const id of ['pilot','arena']) {
+      const button = document.createElement('button');
+      button.className = 'crEntrance';
+      button.innerHTML = '<span><strong>THE CRUCIBLE</strong><small>OPEN SPACE COMBAT ARENA</small></span><b>↗</b>';
+      button.addEventListener('click', () => this.testing.enterCrucible());
+      this.root.querySelector('#labPage-'+id).prepend(button);
+    }
     this._buildAugments();
     this._buildUltra();
     this._buildTuning();
@@ -332,6 +339,7 @@ export class TestingGroundsPanel {
   _wireAccess() {
     const $ = selector => this.root.querySelector(selector);
     this._keyDown = event => {
+      if (this.testing.game.arena) return;
       if (document.querySelector('dialog:modal')) return;
       const editing = event.target?.matches?.('input,select,textarea,[contenteditable="true"]') ?? false;
       if (this.secretArmed && !editing && !event.metaKey && !event.ctrlKey && !event.altKey && event.key?.length === 1) {

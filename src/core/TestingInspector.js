@@ -24,7 +24,7 @@ export class TestingInspector {
   get cameraActive() { return this.mode !== 'game' && this.lab.developer; }
   get allowed() {
     const g = this.game;
-    return this.lab.developer && g.running && !g.paused && !g._terminalOutcome && !g.upgradeScreen.open && !g.director.inUpgrade;
+    return this.lab.developer && !g.arena && g.running && !g.paused && !g._terminalOutcome && !g.upgradeScreen.open && !g.director.inUpgrade;
   }
   reset() {
     this.setCamera('game');

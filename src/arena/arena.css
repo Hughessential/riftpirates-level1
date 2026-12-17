@@ -1,0 +1,153 @@
+body.inCrucible :is(#labDesktop, #gameSurface, #bossIntro, #openingTutorial, .controllerHint, .controllerAudioHint),
+body.labClean :is(.crDesktop, #crHud) {
+  visibility: hidden !important;
+}
+#crHud {
+  position: fixed;
+  pointer-events: none;
+  z-index: 68;
+  filter: none;
+  transform: none;
+}
+.crDesktop .labConsole .crLine {
+  display: flex;
+  flex-wrap: nowrap;
+  padding-left: 6px;
+  border-left: 2px solid transparent;
+  text-transform: none;
+}
+.crDesktop .crLine span {
+  min-width: 32%;
+  flex: none;
+}
+.crDesktop .crLine input[type='range'] {
+  max-width: 46%;
+}
+.crDesktop .crLine label input[type='number'] {
+  width: 40px;
+}
+.crDesktop .labConsole .crEdited {
+  border-color: #3ff8e3;
+}
+.crDesktop .labHeader {
+  background: linear-gradient(105deg, #153543, #1b142f 90%);
+}
+.crDesktop .labConsole .crFields {
+  display: grid;
+  gap: 9px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 9px 0;
+}
+.crDesktop .crFields label {
+  display: grid;
+  gap: 4px;
+  color: #95b2c0;
+  font-size: 12px;
+  min-width: 0;
+}
+.crDesktop .labPage h3 {
+  margin: 10px 0 3px;
+}
+.crDesktop .labLine input[type='number'] {
+  width: 59px;
+}
+.crDesktop .labConsole .crBrief {
+  padding: 15px 17px;
+  border: 1px solid #47407c;
+  background: linear-gradient(120deg, #172341, #261e48);
+  border-radius: 5px;
+}
+.crDesktop .crBrief h3 {
+  font:
+    clamp(12px, 4.6cqw, 19px) 'Rift Pixel',
+    monospace;
+  color: #e6fbff;
+  margin: 11px 0 8px;
+}
+.crDesktop .crBrief span,
+.crDesktop .crBrief small {
+  font: bold 10px system-ui;
+  letter-spacing: 0.19em;
+  color: #6efdec;
+}
+.crDesktop .crBrief small {
+  color: #ceacff;
+}
+.crDesktop .labPage .labPrimary {
+  min-height: 36px;
+}
+.crDesktop .labBadge {
+  top: 16px;
+  right: 18px;
+  font:
+    10px 'Rift Pixel',
+    monospace;
+}
+.crDesktop .crRecover {
+  pointer-events: auto;
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #11232e;
+  color: white;
+  border: 1px solid #6bece1;
+  padding: 10px;
+}
+.crDesktop [data-lobby] pre {
+  font-weight: 600;
+  font-size: 1.1em;
+  color: var(--a);
+  margin-top: 12px;
+}
+.crDesktop .labConsole pre {
+  padding: 10px;
+}
+.crDesktop .labFooter p {
+  min-width: 0;
+}
+.crDesktop .labCollapsed .labHeader strong {
+  display: none;
+}
+.crDesktop .labTransport {
+  justify-content: space-between;
+}
+.crDesktop .labTransport button {
+  min-width: 25px;
+  width: auto;
+  padding: 3px 7px;
+}
+@container window (max-width:355px) {
+  .crDesktop .labTransport output {
+    display: none;
+  }
+}
+@container window (max-height:525px) {
+  .crDesktop .crBrief {
+    display: none;
+  }
+  .crDesktop .crFields {
+    gap: 4px;
+  }
+}
+
+.crDesktop .crPins:not(:empty) {
+  position: fixed;
+  z-index: 200000;
+  transform: translateX(-50%);
+  font:
+    11px ui-monospace,
+    monospace;
+  letter-spacing: 0.03em;
+  border: 1px solid #385965;
+  background: #061322e8;
+  color: #7df5dc;
+  padding: 6px 10px;
+  border-radius: 4px;
+  white-space: pre-wrap;
+  max-width: 90vw;
+}
+.crDesktop .labConsole :is(button, select, input, summary):focus {
+  outline: 2px solid var(--a);
+  outline-offset: -2px;
+}

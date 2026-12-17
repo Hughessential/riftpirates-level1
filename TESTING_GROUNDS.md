@@ -81,9 +81,11 @@ Use **Inspector** to cycle objects or enable selection on the canvas. Right drag
 
 Combat DPS uses a rolling two-second simulation window. Accuracy counts distinct fired bolts landing at least once. Piercing can produce multiple impacts. Enemy time to kill starts at the first recorded hit. Performance counts pooled particles, flashes, arcs, WebGL submissions across compositor passes and available renderer object counts. Simulation cost excludes presentation. Metric views and HUD pins refresh at 4 Hz.
 
-### Multiplayer integration
+### The Crucible and multiplayer
 
-This checkout has no networked Crucible match. PvP testing uses solo opponent and measurement tools. A match owner can call `game.testing.attachSession({ metrics() { return {...}; } })` outside a solo lab and detach with `attachSession(null)`. The adapter can report `ping`, `quality`, `serverTick`, `snapshots`, `error` and `reconciliations`. Shared sessions expose local visual controls and inspection. Solo cheats, speed, pause, frame step and scenario restoration are unavailable. There is no host authorization protocol here. Authoritative commands would require explicit validation on a future server.
+Select **The Crucible** in **Pilot** or **Arena**, or open [the development URL](http://127.0.0.1:8000/?lab=1&arena=crucible). The arena suspends the current lab encounter. **F2** opens live controls while flying. **Exit arena** restores the encounter, inspector and original workspace. The arena has its own layout, presets and control bindings. See [the pilot and developer guide](CRUCIBLE.md).
+
+Private Crucible matches use a [dedicated authoritative server](docs/crucible-network.md). Pause, single-step, time scaling and solo recovery commands are disabled in multiplayer. The server validates host edits. The existing `game.testing.attachSession({ metrics() { return {...}; } })` adapter remains available for other integrations outside solo testing. Detach with `attachSession(null)` before entering the arena.
 
 ### Validation
 
