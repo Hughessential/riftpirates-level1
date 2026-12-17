@@ -55,7 +55,7 @@ export const schema = {
   rollDuration: value('Flight', 'Dodge · s', 0.42, 0.2, 1, 0.01),
   rollCooldown: value('Flight', 'Dodge recovery · s', 0.8, 0.2, 4, 0.05),
   infiniteBoost: toggle('Flight', 'Infinite boost'),
-  godMode: toggle('Combat', 'Invulnerability'),
+  godMode: toggle('Powers', 'God Mode'),
   hull: value('Combat', 'Hull', 240, 10, 2000, 5),
   shield: value('Combat', 'Shield', 120, 0, 2000, 5),
   shieldRegen: value('Combat', 'Shield recovery / s', 24, 0, 300),

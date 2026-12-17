@@ -111,9 +111,7 @@ export class AudioManagerImpl {
     this.buffers = {};
     this.music = {};
     this.currentMusic = null;
-    this.masterVol = clampAudioVolume(Save.data.masterVolume, AUDIO_DEFAULTS.masterVolume);
-    this.musicVol = clampAudioVolume(Save.data.musicVolume, AUDIO_DEFAULTS.musicVolume);
-    this.sfxVol = clampAudioVolume(Save.data.sfxVolume, AUDIO_DEFAULTS.sfxVolume);
+    this._readLevels();
     this._fades = [];
     this.musicOwner = null;
     this._generation = 0;
@@ -142,9 +140,7 @@ export class AudioManagerImpl {
     try { this.ctx = new AC(); } catch { return; }
     // Save.load runs after this singleton is constructed. Read the persisted
     // mixer at audio unlock, including edits made before the first gesture.
-    this.masterVol = clampAudioVolume(Save.data.masterVolume, AUDIO_DEFAULTS.masterVolume);
-    this.musicVol = clampAudioVolume(Save.data.musicVolume, AUDIO_DEFAULTS.musicVolume);
-    this.sfxVol = clampAudioVolume(Save.data.sfxVolume, AUDIO_DEFAULTS.sfxVolume);
+    this._readLevels();
 
     this.master = this.ctx.createGain();
     this.master.gain.value = 1;
@@ -174,7 +170,7 @@ export class AudioManagerImpl {
     this.warpFilter.connect(this.mixBus);
 
     this.sfxGain = this.ctx.createGain();
-    this.sfxGain.gain.value = Save.data.sfx ? volumeToGain(this.sfxVol) : 0;
+    this.sfxGain.gain.value = this.mix.sfx ? volumeToGain(this.sfxVol) : 0;
     this.sfxLimiter = this.ctx.createDynamicsCompressor();
     this.sfxLimiter.threshold.value = -14;
     this.sfxLimiter.knee.value = 12;
@@ -188,7 +184,7 @@ export class AudioManagerImpl {
     this.weaponGain.connect(this.sfxGain);
 
     this.musicGain = this.ctx.createGain();
-    this.musicGain.gain.value = Save.data.music
+    this.musicGain.gain.value = this.mix.music
       ? volumeToGain(this.musicVol) * AUDIO_OUTPUT.musicTrim
       : 0;
     this.musicGain.connect(this.mixBus);
@@ -228,12 +224,16 @@ export class AudioManagerImpl {
   resume() {
     if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
     const current = this.currentMusic && this.music[this.currentMusic];
-    if (current?.el.ended && !this._pauseReasons.size && Save.data.music) this._finishTrack(current);
+    if (current?.el.ended && !this._pauseReasons.size && this.mix.music) this._finishTrack(current);
     else if (current?.el.paused) this._playEntry(current);
   }
 
+  createUltraTransport() {
+    return new UltraAudio(this, file => fetchAssetBuffer(`${ASSET_BASE}sfx/${file}`));
+  }
+
   _ultraTransport() {
-    return this._ultra ||= new UltraAudio(this, file => fetchAssetBuffer(`${ASSET_BASE}sfx/${file}`));
+    return this._ultra ||= this.createUltraTransport();
   }
 
   // Kept out of the ordinary startup SFX bank; authorized callers opt in.
@@ -243,8 +243,8 @@ export class AudioManagerImpl {
   stopUltra(immediate = false) { this._ultra?.stop(immediate); }
   playUltraTeleport(volume) { this._ultra?.teleport(volume); }
 
-  play(name, vol = 1, rate = 1, jitter = 0) {
-    if (!this.ready || !Save.data.sfx) return;
+  play(name, vol = 1, rate = 1, jitter = 0, output = this.sfxGain) {
+    if (!this.ready || !this.mix.sfx) return;
     const buf = this.buffers[name];
     if (!buf) return;
 
@@ -266,14 +266,15 @@ export class AudioManagerImpl {
     const g = this.ctx.createGain();
     g.gain.value = vol;
     src.connect(g);
-    g.connect(this.sfxGain);
+    g.connect(output);
     src.start();
     src.onended = () => { src.disconnect(); g.disconnect(); };
+    return src;
   }
 
   /** Prioritized weapon voices give rare guns room; danger cues duck this bus. */
   playWeapon(kind, power = 1, { strength = 1, priority } = {}) {
-    if (!this.ready || !Save.data.sfx) return;
+    if (!this.ready || !this.mix.sfx) return;
     const profile = WEAPON_AUDIO[kind] || WEAPON_AUDIO.pulse;
     const buffer = this.buffers[`weapon_${kind}`];
     if (!buffer) return;
@@ -337,7 +338,7 @@ export class AudioManagerImpl {
     // who have explicitly disabled music. Enabling music below promotes the
     // element back to an eager stream before playback resumes. Set preload
     // before src so eager Safari implementations cannot start a muted request.
-    el.preload = Save.data.music ? 'auto' : 'none';
+    el.preload = this.mix.music ? 'auto' : 'none';
     el.src = `${ASSET_BASE}music/${encodeURIComponent(file)}`;
     el.loop = false;
     el.volume = 0;
@@ -375,19 +376,19 @@ export class AudioManagerImpl {
         param.value = volume;
       }
     }
-    else entry.el.volume = Save.data.music
+    else entry.el.volume = this.mix.music
       ? volume * volumeToGain(this.musicVol) * volumeToGain(this.masterVol) * AUDIO_OUTPUT.musicTrim
       : 0;
   }
 
   _playEntry(entry) {
-    if (this._pauseReasons.size || !Save.data.music || entry.name !== this.currentMusic) return;
+    if (this._pauseReasons.size || !this.mix.music || entry.name !== this.currentMusic) return;
     const token = this._generation;
     try {
       const promise = entry.el.play();
       promise?.then(() => {
         // A delayed browser unlock must never resurrect a discarded track.
-        if (token !== this._generation || entry.name !== this.currentMusic || this._pauseReasons.size || !Save.data.music) {
+        if (token !== this._generation || entry.name !== this.currentMusic || this._pauseReasons.size || !this.mix.music) {
           if (entry.generation === token) entry.el.pause();
         }
       }).catch(() => {});
@@ -579,9 +580,37 @@ export class AudioManagerImpl {
     }
   }
 
+  // A temporary scene can borrow the graph without writing to the campaign save.
+  get mix() { return this._mixOverride ?? Save.data; }
+
+  _readLevels() {
+    const data = this.mix;
+    this.masterVol = clampAudioVolume(data.masterVolume, AUDIO_DEFAULTS.masterVolume);
+    this.musicVol = clampAudioVolume(data.musicVolume, AUDIO_DEFAULTS.musicVolume);
+    this.sfxVol = clampAudioVolume(data.sfxVolume, AUDIO_DEFAULTS.sfxVolume);
+  }
+
+  setMixOverride(mix) {
+    const wasEnabled = !!this.mix.music;
+    this._mixOverride = mix ? { ...mix } : null;
+    this._readLevels();
+    if (this.outputGain) this.outputGain.gain.value = AUDIO_OUTPUT.headroom * volumeToGain(this.masterVol);
+    if (this.sfxGain) this.sfxGain.gain.value = this.mix.sfx ? volumeToGain(this.sfxVol) : 0;
+    if (wasEnabled !== !!this.mix.music) this._applyMusicEnabled(!!this.mix.music);
+    else {
+      if (this.musicGain) this.musicGain.gain.value = this.mix.music
+        ? volumeToGain(this.musicVol) * AUDIO_OUTPUT.musicTrim : 0;
+      for (const entry of Object.values(this.music)) this._applyLevel(entry);
+    }
+  }
+
   setMusicEnabled(on) {
     Save.data.music = on ? 1 : 0;
     Save.save();
+    this._applyMusicEnabled(on);
+  }
+
+  _applyMusicEnabled(on) {
     if (this.musicGain) this.musicGain.gain.value = on
       ? volumeToGain(this.musicVol) * AUDIO_OUTPUT.musicTrim
       : 0;

@@ -22,7 +22,6 @@ const sounds = {
   roll: ['weapon_wake', 1.1, 0.24, 0.2, 0.32],
   dodge: ['perfect_dodge', 1, 0.34, 0.14, 0.75],
   pulse: ['overload', 0.62, 0.4, 0.78, 1.3],
-  warning: ['laser_warning', 1.65, 0.27, 0.32, 0.18],
   spark: ['weapon_tesla', 0.62, 0.13, 1.5, 0.39],
 };
 const delta = new Vector3(),
@@ -159,10 +158,18 @@ export class ArenaAudio {
       const gain = Math.min(1, relative.length() / 440) * (1 - distance / 630) ** 2;
       this.tune(this.flyby, 440 + 230 * limit(approach / 460), 0.38 * gain, pass.position);
     } else this.tune(this.flyby, 230, 0);
-    if (me && !me.dead) {
-      const incoming = sim.projectiles.find((p) => p.weapon === 'Missile' && p.target === me.id);
-      if (incoming) this.play(sounds.warning, incoming.position, true);
-    }
+  }
+
+  armor(volume) {
+    if (!this.active) return;
+    if (!this.bus) this.setup();
+    this.stopArmor();
+    this.armorCue = this.manager.play('black_armor', volume, 1, 0, this.bus);
+  }
+
+  stopArmor() {
+    this.armorCue?.stop();
+    this.armorCue = null;
   }
 
   event(e) {
@@ -217,6 +224,7 @@ export class ArenaAudio {
 
   dispose() {
     document.removeEventListener('visibilitychange', this.onVisibility);
+    this.stopArmor();
     this.closed = true;
     for (const voice of [...this.voices, ...this.beds]) {
       voice.source.stop();

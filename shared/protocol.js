@@ -1,12 +1,12 @@
 // The wire carries intent, never transforms, scores or hit reports.
-export const VERSION = 1;
+export const VERSION = 3;
 export const HZ = 60;
 export const SNAPSHOT_HZ = 20;
 export const MAX_BYTES = 8192;
 export const PORT = 8787;
 export const MODES = ['Duel', 'Free-for-all', 'Team Deathmatch'];
 export const axes = ['forward', 'strafe', 'lift', 'pitch', 'yaw', 'roll', 'dodge'];
-export const buttons = ['brake', 'boost', 'fire', 'alt', 'lock', 'cycle'];
+export const buttons = ['brake', 'boost', 'fire', 'alt', 'lock', 'cycle', 'release', 'armor'];
 export const lockedKeys = [
   'mode',
   'maxPlayers',
@@ -40,7 +40,9 @@ export function validInput(input) {
 }
 
 export function held(input) {
-  return { ...input, cycle: false, lock: false, dodge: 0 };
+  const next = { ...input, cycle: false, lock: false, release: false, dodge: 0, armor: false };
+  delete next.ultra;
+  return next;
 }
 
 // Only local addresses are valid multiplayer endpoints.

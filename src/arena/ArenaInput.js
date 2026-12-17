@@ -42,18 +42,64 @@ export const pad = {
   dodgeLeft: 14,
   dodgeRight: 15,
 };
+export const targetReleaseMs = 450;
+const buttons = [
+  'A',
+  'B',
+  'X',
+  'Y',
+  'LB',
+  'RB',
+  'LT',
+  'RT',
+  'View',
+  'Start',
+  'L stick',
+  'R stick',
+  'D-pad up',
+  'D-pad down',
+  'D-pad left',
+  'D-pad right',
+];
+
+export const buttonLabel = (id) => buttons[id] || 'Button ' + id;
+export const keyLabel = (code) =>
+  ({ Mouse0: 'Left mouse', Mouse1: 'Middle mouse', Mouse2: 'Right mouse' })[code] || code.replace(/^(Key|Digit)/, '');
 const clamp = (x) => Math.min(1, Math.max(-1, x));
 const remappable =
-  /^(Key[A-LN-Z]|Digit[0-9]|Arrow(Up|Down|Right|Left)|Mouse[012]|(Alt|Shift|Control)(Left|Right)|Space|Tab|Bracket(Left|Right))$/;
+  /^(Key[A-LN-Z]|Digit[03-9]|Arrow(Up|Down|Right|Left)|Mouse[012]|(Alt|Shift|Control)(Left|Right)|Space|Tab|Bracket(Left|Right))$/;
 
 export function validateBindings(data) {
   const keys = Object.keys(bindings);
-  if (
-    !keys.every((k) => typeof data?.[k] === 'string' && remappable.test(data[k])) ||
-    new Set(keys.map((k) => data[k])).size !== keys.length
-  )
-    return null;
-  return Object.fromEntries(keys.map((k) => [k, data[k]]));
+  // Preserve other custom bindings in profiles made before 1 and 2 were reserved.
+  const map = Object.fromEntries(keys.map((k) => [k, data?.[k]]));
+  const used = new Set(Object.values(map));
+  if (used.size !== keys.length) return null;
+  for (const k of keys) {
+    if (map[k] !== 'Digit1' && map[k] !== 'Digit2') continue;
+    map[k] = [bindings[k], ...Object.values(bindings)].find((code) => !used.has(code));
+    used.add(map[k]);
+  }
+  return keys.every((k) => typeof map[k] === 'string' && remappable.test(map[k])) ? map : null;
+}
+
+export function validateButtons(data) {
+  const keys = Object.keys(pad);
+  const values = keys.map((key) => data?.[key]);
+  if (values.some((n) => !Number.isInteger(n) || n < 0 || n > 31) || new Set(values).size !== keys.length) return null;
+  return Object.fromEntries(keys.map((key) => [key, data[key]]));
+}
+
+// Controller edits go through the same events as native form inputs.
+export function adjustControl(target, action) {
+  if (action === 'brake') return target.click();
+  if (action !== 'dodgeLeft' && action !== 'dodgeRight') return;
+  const delta = action === 'dodgeLeft' ? -1 : 1;
+  if (target.options?.length) target.selectedIndex = (target.selectedIndex + delta + target.length) % target.length;
+  else if (target.type === 'checkbox') return target.click();
+  else if (target.type === 'range' || target.type === 'number') target.stepUp(delta);
+  else return;
+  for (const type of ['input', 'change']) target.dispatchEvent(new Event(type, { bubbles: true }));
 }
 
 export class ArenaInput {
@@ -85,11 +131,12 @@ export class ArenaInput {
       this.releasing = false;
       if (this.locked) {
         this.capturing = false;
-        if (arena.panelOpen || !arena.settings.mouse) this.releasePointer();
+        if (arena.panelOpen || arena.options?.open || !arena.settings.mouse) this.releasePointer();
         return;
       }
       this.clearMouse();
-      if (!expected && !this.capturing && !arena.panelOpen && arena.running && !this.drag) arena.showMenu();
+      if (!expected && !this.capturing && !arena.panelOpen && !arena.options?.open && arena.running && !this.drag)
+        arena.showMenu();
     });
     on(document, 'pointerlockerror', () => this.fallback());
     on(this.canvas, 'contextmenu', (e) => e.preventDefault());
@@ -120,6 +167,7 @@ export class ArenaInput {
       this.locked ||
       this.capturing ||
       this.arena.panelOpen ||
+      this.arena.options?.open ||
       !this.arena.settings.mouse ||
       !this.arena.settings.pointerLock
     )
@@ -165,6 +213,7 @@ export class ArenaInput {
     this.keys.clear();
     this.dx = this.dy = this.mx = this.my = 0;
     this.pulse = {};
+    this.releaseAt = null;
     this.lastTap = {};
     this.padKeys = new Set();
     this.waitNeutral = true;
@@ -174,9 +223,11 @@ export class ArenaInput {
       const other = Object.keys(this.map).find((k) => this.map[k] === code);
       if (other) this.map[other] = this.map[this.rebind];
       this.map[this.rebind] = code;
+      this.arena.options?.saveBindings();
     }
     this.rebind = '';
     this.arena.panel.sync();
+    this.arena.options?.sync();
   }
   key(e) {
     const a = this.arena,
@@ -191,6 +242,7 @@ export class ArenaInput {
       stop();
       this.padBind = null;
       a.panel.sync();
+      a.options.sync();
       return;
     }
     if (this.rebind) {
@@ -198,12 +250,20 @@ export class ArenaInput {
       if (!e.repeat) this.bind(code);
       return;
     }
+    if (code === 'F1' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      stop();
+      if (!e.repeat) a.options.open ? a.options.close() : a.options.show();
+      return;
+    }
+    if (a.options.open) return;
     if (code === 'Escape' && typing) {
       stop();
       e.target.blur();
       return;
     }
-    if (typing && !/^F\d+$/.test(code)) return;
+    // F1 and F2 always reach the menu and workspace. Gameplay and simulation
+    // shortcuts stay inactive while typing in an editor.
+    if (typing && code !== 'F2') return;
     const cmd = e.metaKey || e.ctrlKey;
     if (cmd && code === 'KeyZ' && !this.keys.has('ControlLeft')) {
       stop();
@@ -211,6 +271,15 @@ export class ArenaInput {
       return;
     }
     if (e.metaKey) return;
+    if (a.running && a.settings.keyboard && (code === 'Digit1' || code === 'Digit2')) {
+      if ((e.ctrlKey && !this.keys.has('ControlLeft')) || (e.altKey && !this.keys.has('AltLeft'))) return;
+      stop();
+      if (!e.repeat && !this.keys.has(code)) {
+        this.keys.add(code);
+        a.powers.request(code === 'Digit1' ? 'armor' : 'ultra');
+      }
+      return;
+    }
     if (code === 'Escape') {
       stop();
       if (!e.repeat) a.menu ? a.resume() : a.showMenu();
@@ -260,6 +329,7 @@ export class ArenaInput {
   edge(action) {
     if (action === 'dodgeLeft' || action === 'dodgeRight') this.pulse.dodge = action === 'dodgeLeft' ? -1 : 1;
     if (action === 'cycle' || action === 'lock') this.pulse[action] = true;
+    if (action === 'lock') this.releaseAt = performance.now() + targetReleaseMs;
     if (action === 'recenter') this.arena.recenter();
     if (action === 'navigate') {
       this.navigation = true;
@@ -271,12 +341,13 @@ export class ArenaInput {
   poll(dt) {
     const a = this.arena,
       v = a.settings;
-    const p = v.controller && [...(navigator.getGamepads?.() || [])].find((p) => p?.connected);
+    const inSettings = a.options.open;
+    const p = (v.controller || inSettings) && [...(navigator.getGamepads?.() || [])].find((p) => p?.connected);
     if (!p && this.pad && this.device === 'pad') {
       this.reset();
       this.navigation = false;
-      if (!a.net) a.pause(true);
-      a.hud.message('CONTROLLER DISCONNECTED');
+      if (!a.net && v.controller) a.pause(true);
+      if (v.controller) a.hud.message('CONTROLLER DISCONNECTED');
     }
     this.pad = p;
     const axis = (n) => {
@@ -292,11 +363,13 @@ export class ArenaInput {
         this.padBind = null;
         this.reset();
         a.panel.sync();
+        a.options.saveBindings();
+        a.options.sync();
       }
     }
     const active = Object.keys(pad).filter((k) => p?.buttons[this.buttons[k]]?.value > 0.18);
     // Consume menu buttons until released, even when that press closes the panel.
-    if (this.navigation || (!a.running && a.panelOpen)) this.menuButtons = new Set(active);
+    if (inSettings || this.navigation || (!a.running && a.panelOpen)) this.menuButtons = new Set(active);
     else if (this.menuButtons) {
       for (const button of this.menuButtons) if (!active.includes(button)) this.menuButtons.delete(button);
     }
@@ -306,6 +379,10 @@ export class ArenaInput {
       this.device = 'pad';
       for (const k of active)
         if (!this.padKeys.has(k)) {
+          if (inSettings) {
+            a.options.navigate(k);
+            break;
+          }
           if (this.navigation || (!a.running && a.panelOpen)) {
             this.navigation = true;
             a.panel.navigate(k);
@@ -313,6 +390,7 @@ export class ArenaInput {
         }
     }
     this.padKeys = new Set(active);
+    if (inSettings) return {};
     const read = (k) =>
       Number(
         (!this.navigation && !this.waitNeutral && this.padKeys.has(k) && !this.menuButtons?.has(k)) ||
@@ -324,6 +402,13 @@ export class ArenaInput {
     this.mx += (this.dx * factor - this.mx) * filter;
     this.my += (this.dy * factor - this.my) * filter;
     this.dx = this.dy = 0;
+    // A tap still selects immediately. Holding that same remappable
+    // control releases once, across keyboard, mouse and controller.
+    if (!read('lock') || !a.running || a.menu || a.paused || this.navigation) this.releaseAt = null;
+    if (this.releaseAt !== null && performance.now() >= this.releaseAt) {
+      this.pulse.release = true;
+      this.releaseAt = null;
+    }
     this.rear = !!read('rear');
     return {
       forward: clamp(read('forward') - read('reverse') - stick(1)),

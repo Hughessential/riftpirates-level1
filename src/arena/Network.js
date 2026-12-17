@@ -30,6 +30,7 @@ export class Network {
     this.ping = this.countdown = this.snapshots = this.corrections = this.distance = this.retries = 0;
     this.pending = [];
     this.tickRate = null;
+    this.frameId = this.lastEvent = 0;
     this.poses = new Map();
     this.shots = new Map();
     this.lastPosition = new Vector3();
@@ -96,6 +97,9 @@ export class Network {
       if (!this.token || event.code === 1008 || this.retries >= 6)
         return this.fail('Server unavailable or seat expired');
       this.status = 'reconnecting';
+      const pilot = this.sim?.find(this.id);
+      if (pilot) Object.assign(pilot, { target: null, lock: 0, lockState: 'TRACK LOST', tracks: [] });
+      this.pulses = {};
       this.patch = {};
       this.retry = setTimeout(
         () => this.open({ type: 'resume', id: this.id, room: this.room, token: this.token }),
@@ -116,13 +120,14 @@ export class Network {
       this.seq = data.seq;
       this.pending.length = 0;
       this.poses.clear();
+      if (this.sim) this.sim.events.length = 0;
       this.send({ type: 'ping', t: performance.now() });
     } else if (data.type === 'room') {
       this.players = data.players;
       this.bots = data.bots;
       this.host = !!this.players.find((p) => p.id === this.id)?.host;
       this.config = data.config;
-      if (!this.sim) this.sim = new Simulation(data.config);
+      if (!this.sim) this.sim = new Simulation(data.config, { network: true });
       else this.sim.setConfig(data.config);
       this.status = data.status;
       if (this.status !== 'playing') {
@@ -135,7 +140,9 @@ export class Network {
     else if (data.type === 'pong') this.ping = Math.round(performance.now() - data.t);
   }
 
-  frame({ ack, state, countdown, tickRate }) {
+  frame({ frameId, ack, state, tracking, countdown, tickRate }) {
+    if (frameId <= this.frameId) return;
+    this.frameId = frameId;
     this.countdown = countdown;
     this.tickRate = tickRate;
     const now = performance.now();
@@ -153,6 +160,17 @@ export class Network {
     this.shots.clear();
     for (const shot of this.sim.projectiles) this.shots.set(shot.id, shot);
     this.sim.applySnapshot(state);
+    const me = this.sim.find(this.id);
+    if (me) {
+      const { target, lock, lockState } = tracking;
+      Object.assign(me, tracking, { tracks: target ? [{ id: target, lock, state: lockState }] : [] });
+    }
+    // Events and frame numbers are monotonic across reconnects and rematches.
+    this.sim.events = this.sim.events.filter((e) => {
+      if (e.id <= this.lastEvent) return false;
+      this.lastEvent = e.id;
+      return true;
+    });
     if (this.status === 'playing' || this.status === 'finished') {
       this.sim.events = previous
         .filter((e) => e.time >= state.time - 0.24)
@@ -160,7 +178,7 @@ export class Network {
         .slice(-192);
     }
     if (this.status !== 'playing') return;
-    while (this.pending.length && this.pending[0].seq <= ack[this.id]) this.pending.shift();
+    while (this.pending.length && this.pending[0].seq <= ack) this.pending.shift();
     for (const intent of this.pending) this.sim.predict(this.id, intent.input);
     for (const ship of this.sim.ships) {
       if (ship.id === this.id) {
@@ -225,7 +243,7 @@ export class Network {
     }
     if (this.status !== 'playing') return;
     this.interpolate(now);
-    for (const key of ['lock', 'cycle', 'dodge']) if (input[key]) this.pulses[key] = input[key];
+    for (const key of ['lock', 'cycle', 'release', 'dodge', 'armor']) if (input[key]) this.pulses[key] = input[key];
     this.elapsed += Math.min(0.1, dt);
     if (this.elapsed < 1 / HZ) return;
     let next = {};

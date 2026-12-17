@@ -24,3 +24,30 @@ export const ULTRA_TUNING_KEYS = Object.freeze(Object.fromEntries(
   Object.keys(ULTRA_ULTIMATE_DEFAULTS).filter(key => key !== 'hullLengths')
     .map(key => [key, `ultra${key[0].toUpperCase()}${key.slice(1)}`])
 ));
+
+export const BLACK_ARMOR_DEFAULTS = Object.freeze({
+  duration: 5,
+  cooldown: 20,
+  glow: 2.8,
+  bloom: 0.42,
+  gloss: 0.94,
+  specular: 1.45,
+  lightningFrequency: 18,
+  arcCount: 10,
+  lightningLength: 1.05,
+  lightningThickness: 0.055,
+  lightningBrightness: 2.2,
+  redBalance: 0.5,
+  particles: 1.25,
+  shimmer: 1.6,
+  soundVolume: 0.82,
+});
+
+export const BLACK_ARMOR_TUNING = Object.freeze({
+  duration: 'blackArmorDuration', cooldown: 'blackArmorCooldown', glow: 'blackArmorGlow',
+  bloom: 'blackArmorBloom', gloss: 'blackArmorGloss', specular: 'blackArmorSpecular',
+  lightningFrequency: 'blackArmorLightningFrequency', arcCount: 'blackArmorArcCount',
+  lightningLength: 'blackArmorLightningLength', lightningThickness: 'blackArmorLightningThickness',
+  lightningBrightness: 'blackArmorLightningBrightness', redBalance: 'blackArmorRedBalance',
+  particles: 'blackArmorParticles', shimmer: 'blackArmorShimmer', soundVolume: 'blackArmorSoundVolume',
+});

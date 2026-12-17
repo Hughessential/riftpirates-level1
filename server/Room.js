@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { resetTracking } from '../shared/Targeting.js';
 import { Simulation } from '../shared/Simulation.js';
 import { defaults, validateConfig, classes, builds, weapons, teamForSeat } from '../shared/Config.js';
 import { HZ, SNAPSHOT_HZ, MODES, held, lockedKeys, only, record, validInput } from '../shared/protocol.js';
@@ -73,7 +74,8 @@ export class Room {
     options.maxPlayers = this.cap;
     this.bots = bots;
     this.code = code;
-    this.sim = new Simulation(options);
+    this.sim = new Simulation(options, { network: true });
+    this.frameId = 0;
     this.status = 'lobby';
     this.countdown = 0;
     this.seats = new Map();
@@ -103,6 +105,7 @@ export class Room {
       this.sim.addPlayer(id, p.player);
     }
     clearInput(p);
+    this.sim.find(p.id).offline = false;
     p.token = randomBytes(24).toString('hex');
     p.peer = peer;
     peer.seat = p;
@@ -127,7 +130,12 @@ export class Room {
         const seats = [...this.seats.values()];
         (seats.find((s) => s.peer) || seats[0]).host = true;
       }
-    } else p.expiry = performance.now() + GRACE_MS;
+    } else {
+      p.expiry = performance.now() + GRACE_MS;
+      const ship = this.sim.find(p.id);
+      ship.offline = true;
+      resetTracking(ship);
+    }
     // A one-sided team match with no timer would otherwise never end. Only
     // rebalance in the lobby, after the departing pilot's grace period.
     const teams = this.sim.config.mode === 'Team Deathmatch';
@@ -261,9 +269,29 @@ export class Room {
     const state = this.sim.snapshot(false);
     state.events = state.events.filter((e) => e.id > this.lastEvent);
     if (state.events.length) this.lastEvent = state.events.at(-1).id;
-    const ack = {};
-    for (const p of this.seats.values()) ack[p.id] = p.ack;
-    this.broadcast({ type: 'frame', ack, state, tickRate: this.tickRate, countdown: this.countdown / HZ });
+    // A lock belongs to its pilot. Only a missile's shooter and intended victim
+    // need its guidance assignment. No opponent sees pending acquisitions.
+    const frameId = ++this.frameId;
+    for (const p of this.seats.values()) {
+      if (!p.peer) continue;
+      const { target, lock, lockState } = this.sim.find(p.id);
+      const redact = (shot) =>
+        shot.target && shot.target !== p.id && shot.source !== p.id ? { ...shot, target: null } : shot;
+      const personal = {
+        ...state,
+        projectiles: state.projectiles.map(redact),
+        events: state.events.map((e) => (e.type === 'fire' ? redact(e) : e)),
+      };
+      p.peer.send({
+        type: 'frame',
+        frameId,
+        ack: p.ack,
+        state: personal,
+        tracking: { target, lock, lockState },
+        tickRate: this.tickRate,
+        countdown: this.countdown / HZ,
+      });
+    }
   }
 
   broadcast(data) {

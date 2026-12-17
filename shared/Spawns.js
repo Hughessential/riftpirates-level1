@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { activeRadius, RADIUS } from './Flight.js';
-import { hostile } from './Weapons.js';
+import { hostile, forgetTarget, resetTracking } from './Targeting.js';
 
 const nose = new Vector3(0, 0, -1);
 function clear(sim, s, point) {
@@ -48,6 +48,8 @@ function safePoint(sim, s, center) {
 }
 
 export function spawn(sim, s, initial) {
+  if (s.spawned) forgetTarget(sim, s.id);
+  resetTracking(s);
   const c = sim.config,
     i = sim.ships.indexOf(s);
   const spacing = Math.min(c.spawnSeparation, activeRadius(c) * 0.8);
@@ -79,6 +81,16 @@ export function spawn(sim, s, initial) {
     health: s.maxHealth,
     shield: s.maxShield,
     boost: 1,
+    armorTime: 0,
+    armorCooldown: 0,
+    armorRecovery: 0,
+    ultraActive: false,
+    ultraCooldown: 0,
+    ultraRecovery: 0,
+    baseDps: 0,
+    pulseClock: 0,
+    blinkDelay: 0,
+    blinkAxis: null,
     rolling: 0,
     rollDelay: 0,
     refillDelay: 0,
@@ -87,8 +99,6 @@ export function spawn(sim, s, initial) {
     respawn: 0,
     cooldown: 0,
     secondaryCooldown: 0,
-    target: null,
-    lock: 0,
     recharge: 0,
     lastAttacker: null,
     breakdown: {},

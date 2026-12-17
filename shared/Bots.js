@@ -90,7 +90,7 @@ function observe(sim, s, brain, skill, personality) {
   brain.target = s.target = target.id;
   brain.seenAt = now;
   brain.last.copy(target.position);
-  leadPoint(s, target, w.speed, brain.aim).lerp(target.position, 0.53 - skill * 0.5);
+  leadPoint(s, target, w.speed, brain.aim, w.inheritance).lerp(target.position, 0.53 - skill * 0.5);
   const error = (3 + distance * 0.016) * (1 - skill * 0.89);
   brain.aim.add(offset.set(sim.random() - 0.5, sim.random() - 0.5, sim.random() - 0.5).multiplyScalar(error * 2));
   brain.range = w.range;

@@ -15,10 +15,16 @@ npm run arena
 Open [the launch panel](http://127.0.0.1:8000/?lab=1&arena=crucible), or select **The Crucible** under **Pilot** or **Arena** in Testing Grounds. The `arena` parameter alone cannot unlock the lab. If Vite is already listening on port 8000, use that instance.
 
 1. Choose a hull, class, build and two weapons. For a first match leave **Duel** selected and click **Launch solo**. The two ships face each other at 2.4 km. The first pilot to five kills wins, with a five-minute time limit.
-2. Aim with the mouse or arrow keys. Fire at the lead marker with the left button. Keep a target near the reticle until lock completes, then right-click to launch a guided missile. Roll or break line of sight when you get a missile warning.
+2. Aim with the mouse or arrow keys. Steer the white frame’s center dot into the green diamond and left-click to fire. For guided missiles, hold the enemy near the nose until the amber progress arc turns red and reads **LOCKED**, then right-click. Roll or break line of sight when you get a missile warning.
 3. Press **F2** while flying to expose the workspace. Drag a slider or detach a category while continuing to steer. Try reducing **Flight → Stabilizers** or increasing **Combat → Projectile speed**. Press **F2** to hide the windows. Click the game or press **M** to capture the mouse.
 4. For exploration, choose **Free Flight** and launch again. **Arena** has jump points for all [seven regions and the Black Anchor hangar](docs/crucible-world.md). From inside the hangar, follow the lit decks and turn vertically through the opening.
 5. Choose **Exit arena** to return to the suspended Testing Grounds session. The original tuning, camera and window layout remain available.
+
+## Targeting
+
+[Open the targeting guide](docs/crucible-targeting.md) for drills, prediction, live controls, presets, diagnostics and measured costs. **F1 → Targeting** adjusts your sight. **F2 → Targeting** opens live tuning without pausing. **Reference flight · 82%** starts a fresh solo duel, sets a calibrated chase view and pauses with KESTREL at 759 m. Press **F3** to fly. Use **Drills → Moving** to try a crossing shot or **Multi-lock group** to test a split salvo.
+
+![Crucible reference flight with a 759 m contact and 82% acquisition](docs/previews/crucible-targeting.png)
 
 ## Private matches
 
@@ -26,9 +32,31 @@ Start the game as above. In a second terminal run `npm run arena:server`. Open t
 
 For two computers, follow the [trusted LAN walkthrough](docs/crucible-network.md#two-computers-on-a-trusted-lan). It includes the build and preview commands, `npm run arena:lan`, the host address to use on both machines and checks for ports 8000 and 8787. Use this only on a private network. LAN traffic is unencrypted. The ordinary game and solo arena run without the match server.
 
+## Arena settings
+
+Press **F1** or click **Settings** in the upper-right corner during flight. With the workspace open, **Settings** is beside **Exit arena**. On a standard controller, press **Start** and then **Y**. Use LB / RB to switch categories, the D-pad to move or adjust, A to select and B to return.
+
+**Audio** has master, music and effects levels, mute switches and a test sound. **Graphics** adjusts quality and effects. **Controls** includes sensitivity and button assignments. **Camera & HUD** changes the view, radar and indicators. **Targeting** covers the sights, prediction, confirmation sounds, colors and accessibility. Changes apply immediately and save in this browser under `riftpirates-crucible-settings-v1`. **Reset category** restores that page's defaults. Audio starts with the usual game levels and returns to them on exit.
+
+Close with **Done**, **Esc** or **F1** to return to the previous screen. Opening settings during solo flight pauses the simulation. Shared matches continue while the menu is open and your ship remains vulnerable. **F2** still opens the live developer workspace.
+
+## Powers
+
+Open **F2 → Powers** during flight. The HUD shows protection and cooldowns above the shield bar. The tab also has activation buttons, solo cooldown resets and expandable tuning sections. The Crucible starts with your current lab tuning. Changes made here stay in the arena and can be saved in a Crucible preset.
+
+| Power | How to use it | Default behavior |
+| --- | --- | --- |
+| God Mode | Toggle in Powers | Blocks all damage to your ship in solo matches. It starts off and works independently of the two transformations. |
+| Black Armor | Press **1** | Protects the hull and shields for 5 seconds. The 20-second cooldown starts on expiration. The server enforces these timings in multiplayer. |
+| Ultra-Ultimate | Press **2** to activate and **2** again to end | Grants continuous protection, 100× weapon damage and a God Haki field. Cooldown starts on deactivation and lasts 60 seconds. |
+
+Ultra uses the existing session unlock and is available in solo flight. A loopback development build grants access automatically. In a production build, use the usual Brimby Signal before entering. The field reaches 15 measured hull lengths in all directions, strikes immediately, then pulses every 0.2 seconds. Solid cover, friendly pilots, spawn protection and dodges block a strike. Its default DPS is 100× the primary weapon's output measured at activation.
+
+During Ultra, dodge with **Z / X**, double-tap **A / D**, or use the controller's D-pad left or right. The ship rolls and teleports up to ten hull lengths along its own left or right axis. Obstacles, other hulls at the destination and the arena boundary limit the jump. Continuous roll on **Q / E** stays available. Slow motion affects gameplay timers while the transformation and audio stay in sync at normal speed. Pausing freezes both.
+
 ## Controls
 
-All directions are ship-relative. There is no automatic upright orientation. Under **Controls**, select a binding and press its replacement. Reusing a binding swaps the two actions. Save a preset to retain mappings.
+All directions are ship-relative. There is no automatic upright orientation. Under **Controls**, select a binding and press its replacement. Reusing a binding swaps the two actions. The Settings menu remembers mappings automatically. The developer workspace can also include mappings in exported presets.
 
 | Action | Keyboard and mouse | Standard controller |
 | --- | --- | --- |
@@ -39,7 +67,8 @@ All directions are ship-relative. There is no automatic upright orientation. Und
 | Dodge roll | Double-tap A / D or press Z / X | D-pad left / right |
 | Boost, brake | Left Shift, left Alt | LT, A |
 | Primary, secondary | Left, right mouse | RT, B |
-| Select in front, cycle | Middle mouse, Tab | X, Y |
+| Select best contact, cycle visible contacts | Middle mouse, Tab | X, Y |
+| Release and suspend automatic selection | Hold middle mouse 0.45 s | Hold X 0.45 s |
 | Rear view, reset camera | Hold C, press R | Hold View, click right stick |
 | Menu, resume | Escape | Start |
 | Release or capture mouse | M | — |
@@ -77,9 +106,10 @@ With the controller in navigation mode, LB / RB change category. Use D-pad up / 
 | Rendering and lifetime | [Game.js](src/core/Game.js) routes updates and viewport changes. [ArenaController.js](src/arena/ArenaController.js) owns a separate scene and simulation, borrows the renderer and restores postprocessing, input and audio on exit. |
 | Live tools | [WorkspaceWindows.js](src/ui/WorkspaceWindows.js) and [testing-grounds.css](src/ui/testing-grounds.css) support both desktops. [ArenaPanel.js](src/arena/ArenaPanel.js), [Settings.js](src/arena/Settings.js) and [arena.css](src/arena/arena.css) implement arena controls. Layout and presets use `riftpirates-crucible-layout-v1` and `riftpirates-crucible-presets-v1`. |
 | Pilot and presentation | [src/arena](src/arena) contains ArenaInput, ArenaCamera, ArenaHUD, ArenaEffects and ArenaAudio. The submix uses the game's decoded bank and volume controls. The environment modules own the procedural sky, landmarks and instance buffers. |
+| Targeting | [Client presentation and tools](src/arena/targeting) project the current weapon and contact. [Targeting](shared/Targeting.js), [Interception](shared/Interception.js) and [WeaponStats](shared/WeaponStats.js) share selection, prediction, launch and guidance data. |
 | Shared rules | [shared](shared) contains Config, Simulation, Flight, Weapons, Spawns, Bots and World. A fixed 60 Hz simulation owns ship state, sweeps, cover and outcomes independently of rendering. The client and server construct the same seeded world. |
 | Multiplayer | [server](server) contains the WebSocket listener and room lifecycle. [protocol.js](shared/protocol.js) constrains inputs and mutable settings. [Network.js](src/arena/Network.js) predicts local movement, reconciles inputs and interpolates remote poses from 20 Hz snapshots. The server controls damage and scores. |
-| Tooling | [package.json](package.json) and its lockfile declare `ws` as a runtime dependency. Six `tests/crucible-*.mjs` scripts cover the world, simulation, browser, network, multiplayer and performance. |
+| Tooling | [package.json](package.json) and its lockfile declare `ws` as a runtime dependency. The `tests/crucible-*.mjs` and `tests/targeting-*.mjs` scripts cover the world, simulation, browser, network, multiplayer and performance. |
 
 The normal campaign save is never used to store arena settings, progression or awards. Solo and network matches have separate state. Closing the arena disconnects the socket and disposes its visual effects, audio sources, input handlers and windows.
 
@@ -93,6 +123,10 @@ npm run test:arena
 npm run test:arena:network
 npm run shots:arena
 npm run test:arena:perf
+npm run test:targeting
+npm run test:targeting:browser
+npm run shots:targeting
+npm run test:targeting:perf
 ```
 
 The first arena suite checks deterministic simulation, flight corridors, collisions, destruction, input, live edits, exits and save isolation. The network suite runs Node clients followed by two independent Chrome processes. Run it before the gallery command to include a multiplayer frame. Open `shots/crucible/index.html` for full-size captures. Gallery tests stage solo camera poses and combat moments using simulation ticks, then capture the rendered game. The multiplayer shot comes from the live duel.

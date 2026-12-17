@@ -151,3 +151,63 @@ body.labClean :is(.crDesktop, #crHud) {
   outline: 2px solid var(--a);
   outline-offset: -2px;
 }
+
+.crDesktop .crPower {
+  --power: #ffd681;
+  margin: 9px 0;
+  padding: 11px 13px;
+  background: linear-gradient(100deg, #1b223b, #111b2d);
+  border-left: 3px solid var(--power);
+  border-radius: 4px;
+}
+.crDesktop .crArmor {
+  --power: #d6a4ff;
+}
+.crDesktop .crUltra {
+  --power: #71ffea;
+}
+.crDesktop .crPower > div:first-child {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  color: var(--power);
+  font-size: 14px;
+  padding: 0;
+}
+.crDesktop .crPower :is(output, input) {
+  margin-left: auto;
+}
+.crDesktop .crPower output {
+  font:
+    bold 12px ui-monospace,
+    monospace;
+}
+.crDesktop .crPower kbd {
+  border: 1px solid;
+  border-radius: 3px;
+  padding: 2px 6px;
+  font:
+    bold 12px ui-monospace,
+    monospace;
+}
+.crDesktop .crPower p {
+  margin: 6px 0 2px;
+  color: #c4d5e2;
+  font: 12px/1.4 system-ui;
+}
+.crDesktop .crPower .labActionGrid {
+  grid-template-columns: 1fr 1fr;
+  margin: 10px 0 0;
+}
+.crDesktop .crPowerTuning summary {
+  padding: 10px 4px;
+  font-size: 13px;
+  color: #a7e6fa;
+  cursor: pointer;
+  border-top: 1px solid #293b56;
+}
+.crDesktop .crPowerTuning .crLine span {
+  max-width: 45%;
+  white-space: normal;
+}

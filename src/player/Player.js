@@ -1,3 +1,4 @@
+import { BLACK_ARMOR_DEFAULTS, BLACK_ARMOR_TUNING } from '../config/abilities.js';
 import * as THREE from 'three';
 import { P, DEBRIS } from '../core/Palette.js';
 import { buildVoxels, glowSprite } from '../render/VoxelBuilder.js';
@@ -10,6 +11,8 @@ import { BlackArmorEffect } from '../effects/BlackArmorEffect.js';
 import { BLACK_SURFACE_LAYER } from '../render/BlackSurfacePass.js';
 import { Audio2 } from '../core/AudioManager.js';
 import { clamp, lerp, rand, damp, TAU } from '../core/Utils.js';
+
+export { BLACK_ARMOR_DEFAULTS };
 
 /** Base stats. Upgrades mutate a *copy* of this — nothing persists across runs. */
 export const BASE_STATS = () => ({
@@ -59,32 +62,6 @@ const BOOST_ENGINE = new THREE.Color('#ff6a22');
 const BRAKE_ENGINE = new THREE.Color('#55108f');
 const BOOST_FLARE = new THREE.Color('#ffd34f');
 
-export const BLACK_ARMOR_DEFAULTS = Object.freeze({
-  duration: 5,
-  cooldown: 20,
-  glow: 2.8,
-  bloom: 0.42,
-  gloss: 0.94,
-  specular: 1.45,
-  lightningFrequency: 18,
-  arcCount: 10,
-  lightningLength: 1.05,
-  lightningThickness: 0.055,
-  lightningBrightness: 2.2,
-  redBalance: 0.5,
-  particles: 1.25,
-  shimmer: 1.6,
-  soundVolume: 0.82,
-});
-
-const BLACK_ARMOR_TUNING = Object.freeze({
-  duration: 'blackArmorDuration', cooldown: 'blackArmorCooldown', glow: 'blackArmorGlow',
-  bloom: 'blackArmorBloom', gloss: 'blackArmorGloss', specular: 'blackArmorSpecular',
-  lightningFrequency: 'blackArmorLightningFrequency', arcCount: 'blackArmorArcCount',
-  lightningLength: 'blackArmorLightningLength', lightningThickness: 'blackArmorLightningThickness',
-  lightningBrightness: 'blackArmorLightningBrightness', redBalance: 'blackArmorRedBalance',
-  particles: 'blackArmorParticles', shimmer: 'blackArmorShimmer', soundVolume: 'blackArmorSoundVolume',
-});
 const BLACK_ARMOR_TUNING_ENTRIES = Object.entries(BLACK_ARMOR_TUNING);
 
 export class Player {

@@ -1,0 +1,191 @@
+.crDesktop .tgDev {
+  --lime: #b4ff51;
+  font-variant-numeric: tabular-nums;
+}
+.tgHead,
+.tgChoice,
+.tgLaunch,
+.tgIndex,
+.tgRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0;
+  min-width: 0;
+}
+.crDesktop .tgHead strong {
+  flex: 1;
+  color: #effff5;
+  font: bold 13px system-ui;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.crDesktop .tgHead button,
+.crDesktop .tgIndex button {
+  padding-inline: 6px;
+}
+.crDesktop .tgChoice select,
+.crDesktop .tgIndex select {
+  flex: 1;
+}
+.crDesktop .tgChoice > span {
+  color: #9fb7c8;
+  font-weight: 600;
+}
+.tgLaunch {
+  flex-wrap: wrap;
+}
+.crDesktop .tgLaunch [data-scenario] {
+  flex: 1;
+  color: #152406;
+  background: var(--lime);
+  border-color: var(--lime);
+}
+.crDesktop .tgDev details {
+  border-color: #26374b;
+  margin-bottom: 5px;
+}
+.tgDev details[open] {
+  background: linear-gradient(150deg, #142637, #0c141f 160px);
+}
+.crDesktop .tgDev summary {
+  color: #def4ff;
+  padding: 10px 0;
+}
+.crDesktop .tgDev summary span {
+  color: var(--lime);
+  font:
+    700 11px ui-monospace,
+    monospace;
+  margin-inline: 5px 10px;
+}
+.crDesktop .tgDev summary::marker {
+  color: #6589a3;
+}
+.crDesktop .tgDev details[open] > summary {
+  border-bottom: 1px solid #2a4555;
+  margin-bottom: 8px;
+}
+.crDesktop .tgDev :is(.tgStatus, .labHint) {
+  margin: 8px 0;
+  color: #adc2d5;
+  font: 12px/1.45 system-ui;
+}
+.crDesktop .tgRow {
+  border-inline-start: 2px solid transparent;
+  padding: 2px 0 2px 6px;
+  min-height: 28px;
+  color: #d8e7f1;
+}
+.crDesktop .tgRow > span {
+  margin-right: auto;
+  flex: 0 1 42%;
+  line-height: 1.2;
+}
+.crDesktop .tgRow :is(input[type='text'], input[type='number']) {
+  width: 72px;
+  padding-inline: 3px;
+  font:
+    11px ui-monospace,
+    monospace;
+}
+.crDesktop .tgRow input[type='color'] {
+  width: 34px;
+  padding: 1px;
+}
+.crDesktop .tgRow select {
+  width: 45%;
+}
+.crDesktop .tgRow button {
+  color: #91a9b8;
+  font-size: 13px;
+  padding: 0;
+  min-width: 22px;
+  min-height: 22px;
+  background: transparent;
+  border-color: transparent;
+}
+.crDesktop .tgRow.tgEdited {
+  border-color: #aaf13a;
+}
+.crDesktop .tgRow.tgEdited button {
+  color: var(--lime);
+}
+.crDesktop .tgRow [aria-invalid='true'] {
+  border-color: #ff605a;
+}
+.crDesktop .tgSolo {
+  min-width: 0;
+  margin: 10px 0;
+  padding: 6px;
+  border: 1px solid #765936;
+  border-radius: 5px;
+  background: #cb933d09;
+}
+.crDesktop .tgSolo legend {
+  padding-inline: 5px;
+  color: #ffcc84;
+  font-weight: 600;
+}
+.crDesktop .tgSolo[disabled] {
+  opacity: 0.55;
+}
+.crDesktop .tgDev :is([data-tg-reset], [data-tg-rules-reset], [data-tg-action='reset']) {
+  width: 100%;
+  margin-block: 6px 9px;
+}
+.crDesktop [data-tg-name] {
+  width: 100%;
+}
+.crDesktop [data-tg-metrics] {
+  max-height: 320px;
+  overflow: auto;
+}
+.tgGrid {
+  display: grid;
+  gap: 5px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 107px), 1fr));
+  margin-block: 8px;
+}
+.crDesktop .tgGrid button {
+  min-height: 30px;
+}
+.crSettings .tgPlayer {
+  padding-bottom: 4px;
+}
+.crSettings .tgPlayer details {
+  border-bottom: 1px solid #253544;
+}
+.crSettings .tgPlayer details button {
+  margin-top: 10px;
+}
+.crSettings .tgPlayer .tgPlayerRow input[type='color'] {
+  width: 55px;
+  height: 30px;
+  background: transparent;
+  border: 1px solid #375461;
+}
+.crSettings nav {
+  flex-wrap: wrap;
+}
+.crSettings nav button {
+  padding-inline: 6px;
+}
+@container (max-width: 350px) {
+  .crDesktop .tgRow {
+    gap: 3px;
+    padding-left: 1px;
+  }
+  .crDesktop .tgRow > span {
+    flex-basis: 37%;
+  }
+  .crDesktop .tgRow input[type='number'] {
+    width: 59px;
+  }
+  .crDesktop .tgSolo {
+    padding-inline: 3px;
+  }
+  .crDesktop .tgHead {
+    flex-wrap: wrap;
+  }
+}

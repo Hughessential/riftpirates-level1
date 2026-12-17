@@ -59,6 +59,8 @@ try {
   const layouts = [];
   for (const [width, height] of [[1440, 900], [960, 600]]) {
     await page.setViewport({ width, height });
+    // Puppeteer may return before the workspace's window resize event runs.
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
     layouts.push(await page.evaluate(() => {
       RIFT.testingPanel.selectTab('ultra');
       const elements = ['#testingGroundsPanel', '#labTab-ultra', '#labFly', '#labExit'].map(selector => {
@@ -102,6 +104,7 @@ try {
   await page.click('#labFly');
   for (const [width, height] of [[1440, 900], [960, 600]]) {
     await page.setViewport({ width, height });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
     const hud = await page.evaluate(() => {
       RIFT.hud.update(.06);
       const lane = document.querySelector('#ultraUltimateHud'), box = lane.getBoundingClientRect();

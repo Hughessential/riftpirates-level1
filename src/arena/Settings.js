@@ -1,3 +1,7 @@
+import { TUNING_SCHEMA } from '../core/TuningRegistry.js';
+
+export const powerSettings = TUNING_SCHEMA.filter((s) => s.category === 'ability' || s.category.startsWith('ultra'));
+
 const range = (group, label, value, min, max, step = 1) => ({ group, label, default: value, min, max, step });
 const choice = (group, label, value, ...options) => ({ group, label, default: value, options });
 const flag = (group, label, value = true) => ({ group, label, default: value });
@@ -13,6 +17,7 @@ export function qualityPreset(name) {
   return { resolution, bloom, particles, trails, drawDistance };
 }
 export const localSchema = {
+  ...Object.fromEntries(powerSettings.map((item) => [item.key, { ...item, group: 'Powers' }])),
   quality: choice('Visuals', 'Quality', 'High', ...Object.keys(presets), 'Custom'),
   resolution: range('Visuals', 'Pixel ratio cap', 1, 0.5, 2, 0.05),
   adaptive: flag('Visuals', 'Adaptive resolution'),

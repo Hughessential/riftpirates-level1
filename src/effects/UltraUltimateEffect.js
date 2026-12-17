@@ -397,7 +397,7 @@ export class UltraUltimateEffect {
       if (!ring.mesh.visible) continue;
       if (this.camera) ring.mesh.quaternion.copy(this.camera.quaternion);
       const size = ring.arrival ? 1.8 + k * 5.5 : 3.2 * (1 - k) + .3;
-      ring.mesh.scale.setScalar(size);
+      ring.mesh.scale.setScalar(size * (this.player.effectScale || 1));
       ring.mesh.material.opacity = (1 - k) ** 2 * (reduced ? .25 : .65) * this.fade;
       ring.mesh.material.color.setHSL(ring.arrival ? .49 + k * .12 : .76 - k * .2, .8, .7);
     }
@@ -520,6 +520,7 @@ export class UltraUltimateEffect {
             + vec3(.82,.9,1.) * sweep * coat * (.18 + ultraGlimmer * 2.5);`);
     };
     material.customProgramCacheKey = () => `ultra-coating-v2-${source.customProgramCacheKey()}`;
+    this.player.ownedMaterials?.add(material);
     this._armorCache.set(source, material);
     return material;
   }
@@ -909,6 +910,18 @@ export class UltraUltimateEffect {
           size: random(.045, .14) * (wide ? .75 : 1), phase,
           tendril: this._wakeCursor % 9 === 0, boost,
         });
+        if (p.flightQuaternion) {
+          // Arena ships can fly in any direction, including toward world +Z.
+          // Spawn and eject in local hull space, then leave the wake in world space.
+          const scale = p.effectScale;
+          this._delta.set(particle.x - this._point.x, particle.y - this._point.y, particle.z - this._point.z)
+            .multiplyScalar(scale).applyQuaternion(p.flightQuaternion).add(this._point);
+          particle.x = this._delta.x; particle.y = this._delta.y; particle.z = this._delta.z;
+          this._delta.set(Math.cos(phase) * 1.2, Math.sin(phase) * 1.2, speed)
+            .multiplyScalar(scale).applyQuaternion(p.flightQuaternion).addScaledVector(p.velocity, .08);
+          particle.vx = this._delta.x; particle.vy = this._delta.y; particle.vz = this._delta.z;
+          particle.size *= scale;
+        }
       }
     }
     this._lastWorld.copy(this._world);
@@ -932,7 +945,7 @@ export class UltraUltimateEffect {
       const depth = this.camera ? this._cameraForward.x * (particle.x - this._cameraPosition.x)
         + this._cameraForward.y * (particle.y - this._cameraPosition.y)
         + this._cameraForward.z * (particle.z - this._cameraPosition.z) : 20;
-      const proximity = clamp((depth - 3) / 7, 0, 1);
+      const proximity = clamp((depth / (p.effectScale || 1) - 3) / 7, 0, 1);
       const fade = (1 - age) * this.fade * proximity * proximity;
       const curl = Math.sin(particle.phase + particle.age * 3) * particle.age * .5;
       d.position.set(particle.x + curl, particle.y + Math.cos(particle.phase + particle.age * 2) * particle.age * .3, particle.z);

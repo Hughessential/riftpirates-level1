@@ -64,11 +64,56 @@ try {
     [true, true, false, false, false],
   );
   await shot('01-entry');
+  const options = (selector) => '.crSettings ' + selector;
+  const preference = (key) => options('[data-pref=' + key + ']');
+  const category = (i) => p.click(options('[data-page="' + i + '"]'));
+  await p.click('.labFooter [data-cr=settings]');
+  assert.ok(await run(() => a.options.dialog.matches(':modal') && !a.running));
+  if (gallery) await p.screenshot({ path: output + 'settings.png' });
+  await p.focus(preference('masterVolume'));
+  await key('ArrowLeft');
+  assert.ok(await run(() => Math.abs(g.audio.outputGain.gain.value - 0.95 * 0.99 ** 2) < 1e-6));
+  for (const channel of ['music', 'sfx']) {
+    await p.click(preference(channel));
+    assert.equal(await run((k) => g.audio[k + 'Gain'].gain.value, channel), 0);
+    await p.click(preference(channel));
+    assert.ok(await run((k) => g.audio[k + 'Gain'].gain.value > 0, channel));
+  }
+  await category(1);
+  await p.select(preference('quality'), 'Low');
+  assert.deepEqual(await run(() => [a.settings.bloom, g.renderer.getPixelRatio()]), [0, 0.7]);
+  await p.click(options('[data-reset]'));
+  assert.equal(await run(() => a.settings.quality), 'High');
+  await category(2);
+  await p.click(preference('invertY'));
+  await p.click(options('details summary'));
+  await p.click(options('[data-key=rear]'));
+  await key('v');
+  assert.equal(await run(() => a.input.map.rear), 'KeyV');
+  await category(3);
+  await p.click(preference('fps'));
+  await p.click(options('.crDone'));
+  assert.ok(await run(() => a.panelOpen && !a.options.open && a.panel.$('[data-config=fps]').checked));
+  assert.equal(await run(() => JSON.stringify(g.save.data)), await run(() => saveBefore));
   await p.select('.crDesktop [data-profile=ship]', 'gold-revenant');
   await p.select('.crDesktop [data-profile=classId]', 'Racer');
   await p.select('.crDesktop [data-config=mode]', 'Free Flight');
   await click('launch');
   await wait(() => a.running && a.sim.tick > 1);
+  await key('F1');
+  const stopped = await run(() => a.sim.tick);
+  await key('w');
+  await key('F4');
+  await key('F2');
+  assert.deepEqual(await run(() => [a.sim.tick, a.paused, a.panelOpen, a.options.open, a.input.keys.size]), [
+    stopped,
+    true,
+    false,
+    true,
+    0,
+  ]);
+  await key('Escape');
+  await wait(() => !a.options.open && !a.paused && a.sim.tick > 1 && !a.panelOpen);
   assert.deepEqual(await run(() => [a.me.ship, a.me.classId, a.sim.ships.length, a.panelOpen]), [
     'gold-revenant',
     'Racer',
@@ -89,6 +134,9 @@ try {
   assert.ok(await run(() => a.windows.nodes.has('crFlight')));
   await key('F3');
   const paused = await run(() => a.sim.tick);
+  await key('F1');
+  await key('F1');
+  assert.ok(await run(() => a.paused && a.panelOpen && !a.options.open));
   await key('F4');
   assert.equal(await run(() => a.sim.tick), paused + 1);
   await key('F3');
@@ -105,6 +153,27 @@ try {
     pads.push(pad);
   });
   await wait(() => a.input.pad && !a.input.waitNeutral);
+  const pressPad = async (index) => {
+    await run((i) => {
+      pad.buttons[i].value = 1;
+    }, index);
+    await wait(() => a.input.padKeys.size > 0);
+    await run((i) => {
+      pad.buttons[i].value = 0;
+    }, index);
+    await wait(() => !a.input.waitNeutral && !a.input.padKeys.size);
+  };
+  await pressPad(9);
+  await pressPad(3);
+  assert.ok(await run(() => a.options.open && a.menu && a.paused));
+  await pressPad(5);
+  assert.equal(await run(() => a.options.index), 0);
+  await pressPad(1);
+  assert.ok(await run(() => !a.options.open && a.menu && a.paused));
+  await pressPad(9);
+  assert.ok(await run(() => !a.menu && !a.paused));
+  await key('F2');
+  await select('Combat');
   await run(() => {
     pad.buttons[10].value = 1;
   });
@@ -179,6 +248,146 @@ try {
   console.log(
     'PASS: launch, cosmetic hull, class, real keyboard+mouse slider, virtual pad while typing, disconnect, docking, step and isolated presets.',
   );
+  await run(() => {
+    a.configure({ mode: 'Free Flight', pointerLock: false, spawnProtection: 0 });
+    a.panel.action('save');
+    a.panel.edit({ blackArmorDuration: 10, ultraProjectileMultiplier: 42 });
+    a.panel.action('load');
+    if (a.powers.armor.duration !== 5 || a.powers.ultra.projectileMultiplier !== 100)
+      throw Error('Power tuning did not round-trip through the arena preset');
+    a.start(0);
+    a.open();
+    window.hullView = () => a.powers.views.get(a.id);
+    window.originalHull = a.effects.ships.get(a.id).children[0].material;
+  });
+  await select('Powers');
+  await p.click('#labPage-crPowers [data-config=godMode]');
+  assert.ok(await run(() => a.config.godMode && !a.sim.damage(a.me, null, 200, 'Ram')));
+  await shot('powers');
+  await p.click('#labPage-crPowers [data-config=godMode]');
+  await run(() => {
+    const field = a.panel.$('[data-config=ultraFieldRadius][type=number]');
+    field.closest('details').open = true;
+    field.focus();
+  });
+  await key('1');
+  await key('2');
+  assert.ok(await run(() => !a.me.armorTime && !a.me.ultraActive));
+  await run(() => {
+    const field = document.activeElement;
+    field.value = '200';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    field.blur();
+    a.panel.$('[data-config=ultraShowRadius]').click();
+  });
+  assert.ok(
+    await run(
+      () =>
+        a.powers.ultra.fieldRadius === 200 &&
+        a.powers.ultra.showRadius === 1 &&
+        g.testing.getTuning('ultraFieldRadius', 0) === 0,
+    ),
+  );
+  await run(() => {
+    a.panel.$('[data-config=ultraShowRadius]').closest('details').open = false;
+    // Give software-rendered browsers time to exercise both coatings together.
+    a.panel.edit({ ultraFieldRadius: 0, ultraShowRadius: 0, blackArmorDuration: 15 });
+  });
+  await wait(() => !!g.audio.buffers.black_armor);
+  await key('1');
+  await wait(() => hullView()?.black?.active);
+  assert.ok(
+    await run(() => {
+      const v = hullView();
+      return (
+        !a.config.godMode &&
+        v.hull.material === v.black.armorMaterial &&
+        a.audio.armorCue?.buffer === g.audio.buffers.black_armor
+      );
+    }),
+  );
+  await key('F2');
+  await shot('black-armor');
+  await p.keyboard.down('2');
+  await wait(() => a.me.ultraActive && a.powers.audio?.loopVoice && a.powers.audio.buffers.teleport);
+  await p.keyboard.down('2');
+  await p.keyboard.up('2');
+  await wait(() => a.powers.elapsed > 0.2);
+  assert.ok(
+    await run(
+      () => a.me.ultraActive && hullView().ultra.active && !g.ultraUltimate.active && !g.player.blackArmorActive,
+    ),
+  );
+  await key('F1');
+  await key('2');
+  assert.ok(await run(() => a.me.ultraActive && a.powers.audio.paused && !a.powers.audio.loopVoice));
+  await key('F1');
+  await wait(() => !!a.powers.audio.loopVoice);
+  await run(() => {
+    window.preBlink = a.me.position.clone();
+  });
+  await key('x');
+  await wait(() => a.me.position.distanceTo(preBlink) > 50);
+  assert.ok(
+    await run(
+      () => a.powers.audio.teleports.some((t) => t.voice) && hullView().ultra.teleportRings.some((r) => r.arrival),
+    ),
+  );
+  await run(() => {
+    a.powers.elapsed = 13;
+    a.render(1 / 60);
+  });
+  assert.equal(await run(() => hullView().ultra.phase), 'hardening');
+  await run(() => {
+    a.powers.elapsed = 16;
+    a.render(1 / 60);
+  });
+  await shot('god-haki');
+  assert.ok(
+    await run(() => {
+      const v = hullView();
+      return (
+        v.hull.material === v.ultra.armorMaterial &&
+        v.ultra.phase === 'sustained' &&
+        g.presentation.blackSurfacePass.scene !== a.scene
+      );
+    }),
+  );
+  await key('2');
+  await wait(() => a.me.ultraCooldown > 0 && !a.powers.audio.active);
+  assert.ok(await run(() => hullView().hull.material === hullView().black.armorMaterial));
+  await key('F2');
+  await select('Powers');
+  await wait(() => !a.panel.$('[data-cr=ultraReady]').disabled);
+  await click('ultraReady');
+  await wait(() => !a.panel.$('[data-cr=ultra]').disabled);
+  await click('ultra');
+  await wait(() => a.me.ultraActive);
+  await run(() => {
+    window.oldView = hullView();
+    a.restart();
+  });
+  assert.ok(
+    await run(
+      () =>
+        oldView.hull.material === originalHull &&
+        !oldView.group.parent &&
+        !oldView.scene.parent &&
+        !a.me.armorTime &&
+        !a.me.ultraActive &&
+        !a.powers.audio.active &&
+        !a.powers.views.size,
+    ),
+  );
+  await key('F2');
+  await select('Powers');
+  await click('armor');
+  await wait(() => a.me.armorTime > 0);
+  await run(() => {
+    a.open();
+    a.panel.select('Launch');
+  });
+  console.log('PASS: Powers tab, keys, pause, transformation audio, 3D teleport, overlapping armor and teardown.');
   await run(() => {
     // Stage capture positions deterministically. Use actual simulation shots,
     // contact events and rendering. No images or composited overlays are substituted.
@@ -300,7 +509,7 @@ try {
     await run(() => [
       g.arena,
       g.testing.active,
-      !!document.querySelector('#crHud,.crDesktop'),
+      !!document.querySelector('#crHud,.crDesktop,.crSettings'),
       g.testingPanel.root.inert,
       JSON.stringify(g.save.data) === saveBefore,
       localStorage.getItem('riftpirates-level1-v1') === storageBefore,
@@ -308,6 +517,7 @@ try {
     [null, true, false, false, true, true],
   );
   await run(() => {
+    if (g.audio.masterVol !== g.save.data.masterVolume || g.audio._mixOverride) throw Error('Leaked arena mix');
     g.testing.setTuning('playerDamage', 2);
     g.testing.inspector.setCamera('free');
     g.testingPanel.selectTab('pilot');
@@ -315,6 +525,13 @@ try {
   });
   await p.click('#labPage-pilot .crEntrance');
   await wait(() => g.arena?.panel);
+  assert.deepEqual(
+    await run(() => [g.audio.masterVol, g.arena.settings.invertY, g.arena.input.map.rear, g.arena.settings.fps]),
+    [0.99, true, 'KeyV', true],
+  );
+  console.log(
+    'PASS: isolated arena mix, graphics, keyboard and pad menu navigation, remapping, pause and preference restoration.',
+  );
   await run(() => {
     window.a = g.arena;
     a.configure({ mode: 'Free Flight', pointerLock: false });
@@ -336,6 +553,10 @@ try {
   await wait(() => a.input.locked || a.input.drag);
   const captured = await run(() => a.input.locked);
   if (captured) {
+    await key('F1');
+    await wait(() => a.options.open && !a.input.locked);
+    await p.click(options('.crDone'));
+    await wait(() => a.input.locked && !a.options.open && !a.paused);
     for (let i = 0; i < 5; i++) {
       await key('F2');
       await wait(() => a.panelOpen && !a.input.locked);

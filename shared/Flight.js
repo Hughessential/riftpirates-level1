@@ -18,7 +18,11 @@ function rotate(s, input, c, unlimited) {
     s.rolling = s.rollTime = c.rollDuration;
     s.rollDelay = c.rollCooldown + c.rollDuration;
     if (!unlimited) s.boost -= 0.22;
-    s.velocity.addScaledVector(delta.copy(X).applyQuaternion(s.quaternion), s.rollSign * s.stats.speed);
+    if (s.ultraActive) {
+      // Capture the ship's right axis before the first frame of spin.
+      s.blinkAxis = X.clone().applyQuaternion(s.quaternion).multiplyScalar(s.rollSign);
+      s.blinkDelay = Math.min(0.15, s.rollTime * 0.36);
+    } else s.velocity.addScaledVector(delta.copy(X).applyQuaternion(s.quaternion), s.rollSign * s.stats.speed);
   }
   let spin = (input.roll || 0) * MathUtils.degToRad(c.rollSpeed) * DT;
   if (s.rolling > 0) {

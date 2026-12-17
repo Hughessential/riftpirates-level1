@@ -1,0 +1,287 @@
+.crDesktop .crQuick {
+  display: flex;
+  position: fixed;
+  right: 18px;
+  top: 16px;
+  gap: 6px;
+}
+.crDesktop .crQuick .labBadge {
+  position: static;
+  padding: 8px 10px;
+  gap: 7px;
+}
+.crDesktop .crQuick [data-cr='settings'] {
+  border-color: #39777a;
+  border-left-color: #46eed5;
+}
+.crDesktop .crQuick [data-cr='settings'] strong,
+.crDesktop .labFooter .crSettingsButton {
+  color: #56f8e4;
+}
+.crDesktop .labFooter .crSettingsButton {
+  background: #103336;
+  border-color: #276360;
+}
+@media (max-width: 790px) {
+  .crDesktop .crQuick .labBadge {
+    font-size: 8px;
+    padding: 5px;
+  }
+  .crDesktop .crQuick strong {
+    font-size: 8px;
+  }
+}
+body:has(.crSettings[open]) .crDesktop {
+  visibility: hidden;
+}
+.crSettings {
+  margin: auto;
+  width: 560px;
+  color-scheme: dark;
+  color: #e6f5f8;
+  font:
+    500 14px/1.4 system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  background: linear-gradient(135deg, #102636, #090f1b 42%, #0b101e);
+  border: 1px solid #427281;
+  border-top: 2px solid #51e9d6;
+  border-radius: 10px;
+  box-shadow: 0 25px 80px #02030dc4;
+  overflow: hidden;
+  container-type: inline-size;
+  --mint: #54f1dc;
+}
+.crSettings[open] {
+  display: flex;
+  flex-direction: column;
+}
+.crSettings::backdrop {
+  background: #01081794;
+  backdrop-filter: blur(4px);
+}
+.crSettings :is(header, footer, nav, label, details div) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.crSettings :is(header, footer, nav) {
+  flex: none;
+  padding: 14px 22px;
+}
+.crSettings header {
+  padding-block: 19px;
+}
+.crSettings small {
+  color: var(--mint);
+  font:
+    9px 'Rift Pixel',
+    monospace;
+  letter-spacing: 1px;
+}
+.crSettings h2 {
+  font:
+    22px 'Rift Pixel',
+    monospace;
+  margin-top: 6px;
+  text-transform: uppercase;
+}
+.crSettings [data-state] {
+  margin-left: auto;
+  color: #b4c8da;
+  font-size: 12px;
+}
+.crSettings :is(button, select) {
+  color: inherit;
+  background: #142335;
+  border: 1px solid #365065;
+  border-radius: 5px;
+  padding: 7px 11px;
+  font:
+    600 13px system-ui,
+    sans-serif;
+  cursor: pointer;
+}
+.crSettings header button {
+  padding: 0;
+  width: 32px;
+  height: 32px;
+  font-size: 20px;
+}
+.crSettings nav {
+  padding-block: 0;
+  gap: 0;
+  background: #040c1699;
+  border-block: 1px solid #243748;
+}
+.crSettings nav button {
+  flex: 1 1 auto;
+  background: none;
+  color: #9fb5c9;
+  border: 0;
+  border-radius: 0;
+  padding-block: 13px;
+}
+.crSettings button[aria-pressed='true'] {
+  color: var(--mint);
+  background: #16434880;
+  box-shadow: inset 0 -2px var(--mint);
+}
+.crSettings section {
+  min-height: 0;
+  height: 374px;
+  padding: 10px 22px 16px;
+  scrollbar-width: thin;
+  scrollbar-color: #436779 transparent;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.crSettings :is(label, details div) {
+  min-height: 44px;
+  justify-content: space-between;
+  border-bottom: 1px solid #ffffff12;
+}
+.crSettings label span {
+  flex: 1;
+}
+.crSettings label,
+.crSettings input,
+.crSettings summary {
+  cursor: pointer;
+}
+.crSettings input {
+  accent-color: var(--mint);
+}
+.crSettings input[type='range'] {
+  width: 43%;
+  height: 25px;
+}
+.crSettings input[type='checkbox'] {
+  appearance: none;
+  width: 36px;
+  height: 20px;
+  border-radius: 16px;
+  background: #304354;
+  padding: 3px;
+}
+.crSettings input[type='checkbox']::before {
+  content: '';
+  display: block;
+  background: #dce8ef;
+  height: 14px;
+  width: 14px;
+  border-radius: 50%;
+}
+.crSettings input:checked {
+  background: var(--mint);
+}
+.crSettings input:checked::before {
+  background: #08202a;
+  margin-left: auto;
+}
+.crSettings output {
+  text-align: right;
+  color: var(--mint);
+  width: 46px;
+}
+.crSettings select {
+  width: 44%;
+}
+.crSettings details {
+  padding: 13px 0;
+}
+.crSettings details div span::first-letter {
+  text-transform: uppercase;
+}
+.crSettings summary {
+  color: var(--mint);
+  font-weight: 600;
+}
+.crSettings details button {
+  min-width: 115px;
+}
+.crSettings .crChannel {
+  padding: 8px 0 12px;
+  border-bottom: 1px solid #263449;
+}
+.crSettings .crChannel label {
+  border: 0;
+  min-height: 33px;
+}
+.crSettings .crChannel label:first-child {
+  font-weight: 650;
+}
+.crSettings .crChannel label:last-child {
+  color: #b0c4d4;
+  font-size: 13px;
+}
+.crSettings .crChannel input[type='range'] {
+  width: 55%;
+}
+.crSettings [data-test-sound] {
+  margin-top: 14px;
+}
+.crSettings footer {
+  background: #080f1b;
+  border-top: 1px solid #29374a;
+  justify-content: space-between;
+}
+.crSettings footer span {
+  color: #91adbe;
+  font-size: 11px;
+  text-align: center;
+}
+.crSettings .crDone {
+  background: var(--mint);
+  color: #03191f;
+  border-color: transparent;
+  padding-inline: 25px;
+}
+.crSettings button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.crSettings button:enabled:hover {
+  border-color: var(--mint);
+  filter: brightness(1.18);
+}
+.crSettings :is(input, button, select, summary):focus-visible {
+  outline: 2px solid #f7c870;
+  outline-offset: 2px;
+}
+@container (max-width: 450px) {
+  .crSettings :is(header, nav, section, footer) {
+    padding-inline: 10px;
+  }
+  .crSettings nav button {
+    padding: 8px 3px;
+    font-size: 11px;
+  }
+  .crSettings footer span {
+    display: none;
+  }
+  .crSettings label {
+    font-size: 12px;
+    gap: 6px;
+  }
+  .crSettings .crChannel input[type='range'] {
+    width: 40%;
+  }
+  .crSettings h2 {
+    font-size: 16px;
+  }
+  .crSettings [data-state] {
+    font-size: 10px;
+  }
+}
+@media (max-height: 520px) {
+  .crSettings :is(header, footer) {
+    padding-block: 7px;
+  }
+  .crSettings small {
+    display: none;
+  }
+  .crSettings nav button {
+    padding-block: 8px;
+  }
+}

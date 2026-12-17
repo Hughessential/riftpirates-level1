@@ -7,10 +7,14 @@ import { validateConfig, teamForSeat } from '../../shared/Config.js';
 import { held } from '../../shared/protocol.js';
 import { ArenaInput } from './ArenaInput.js';
 import { ArenaCamera } from './ArenaCamera.js';
+import { ArenaPowers } from './ArenaPowers.js';
+import { BLACK_SURFACE_LAYER } from '../render/BlackSurfacePass.js';
 import { ArenaEffects } from './ArenaEffects.js';
 import { ArenaAudio } from './ArenaAudio.js';
 import { ArenaHUD } from './ArenaHUD.js';
+import { TargetingHUD } from './targeting/TargetingHUD.js';
 import { ArenaPanel } from './ArenaPanel.js';
+import { ArenaSettingsMenu } from './ArenaSettingsMenu.js';
 import { Environment } from './environment/Environment.js';
 import { Network } from './Network.js';
 import { localDefaults, qualityPreset, validLocal } from './Settings.js';
@@ -73,15 +77,26 @@ export class ArenaController {
     this.hud = new ArenaHUD(this);
     this.input = new ArenaInput(this);
     this.audio = new ArenaAudio(this);
+    this.powers = new ArenaPowers(this);
+    this.targeting = new TargetingHUD(this);
     this.panel = new ArenaPanel(this);
+    this.options = new ArenaSettingsMenu(this);
     this.panel.sync();
     g._resize();
     this.syncMusic();
+    // The suspended encounter may have its own pause or frame-study setting.
+    // Game.syncMusicPause restores both reasons when the player goes back.
+    g.audio.setMusicPaused('lab', false);
+    g.audio.setMusicPaused('escape-study', false);
     window.addEventListener('pagehide', () => this.net?.disconnect(), { signal: this.abort.signal });
   }
   syncMusic() {
-    this.game.audio.setMusicPaused('crucible', this.settings.mute || this.paused || !this.running);
+    this.game.audio.setMusicPaused(
+      'crucible',
+      this.settings.mute || (!this.options?.open && (this.paused || !this.running)),
+    );
     this.game.audio.setLabMute(this.settings.mute);
+    this.powers.syncAudio();
   }
   configure(patch) {
     const data = validateConfig(patch),
@@ -95,6 +110,8 @@ export class ArenaController {
     if (local.quality) Object.assign(this.settings, qualityPreset(local.quality));
     else if (Object.keys(qualityPreset('High')).some((k) => k in local)) this.settings.quality = 'Custom';
     Object.assign(this.settings, local);
+    if ('prediction' in local) this.panel?.targetTools?.setPrediction(local.prediction);
+    this.powers.configure();
     if (!this.settings.adaptive) this.adaptive.restore();
     if (this.pixelRatio !== oldRatio) this.game._syncRenderResolution();
     if (wasMouse && !this.settings.mouse) this.input.releasePointer();
@@ -162,6 +179,7 @@ export class ArenaController {
     const landmark = this.sim.world.landmarks[i === 7 ? 3 : i],
       ship = this.me;
     if (!landmark) return;
+    this.targeting.endSession();
     if (ship.dead) this.sim.repair(ship.id);
     ship.position.copy(i === 7 ? landmark.position : landmark.view);
     ship.previous.copy(ship.position);
@@ -192,6 +210,9 @@ export class ArenaController {
     if (navigator.userActivation?.isActive) this.input.capture();
   }
   begin() {
+    this.targeting?.endSession();
+    this.powers.reset();
+    this.powers.configure();
     this.game.audio.init();
     this.game.audio.resume();
     this.paused = this.menu = this.inspect = this.clean = false;
@@ -213,9 +234,11 @@ export class ArenaController {
   }
   connect(url, room, host, count) {
     if (this.net) return;
+    this.targeting?.endSession();
     this.running = this.menu = this.inspect = this.paused = false;
     this.speed = 1;
     this.input.release();
+    this.powers.reset();
     this.net = new Network();
     const bots = this.config.mode === 'Duel' ? 0 : Math.min(count, this.config.maxPlayers - 2);
     this.net.connect({ url, room, host, player: this.player, config: this.config, bots });
@@ -223,6 +246,8 @@ export class ArenaController {
     this.syncMusic();
   }
   leave() {
+    this.targeting?.endSession();
+    this.powers.reset();
     this.net?.disconnect();
     this.net = null;
     this.status = null;
@@ -247,7 +272,9 @@ export class ArenaController {
       this.id = n.id;
     }
     if (this.status !== n.status) {
+      this.options.close(false);
       this.status = n.status;
+      if (n.status !== 'playing') this.targeting.reset();
       if (n.status === 'playing') this.begin();
       else if (n.status !== 'finished') {
         this.running = this.menu = false;
@@ -269,6 +296,8 @@ export class ArenaController {
     for (const e of this.sim.events) {
       if (e.id <= this.lastEvent) continue;
       this.lastEvent = e.id;
+      this.targeting.event(e);
+      if (this.powers.event(e)) continue;
       this.effects.event(e, this);
       this.hud.event(e);
       this.audio.event(e);
@@ -280,6 +309,7 @@ export class ArenaController {
   }
   update(dt, real) {
     if (document.hidden) {
+      this.powers.syncAudio();
       this.audio.update(0);
       return;
     }
@@ -293,7 +323,7 @@ export class ArenaController {
       this.game._syncRenderResolution();
     const controls = (this.controls = this.input.poll(dt));
     const free = this.inspect || this.settings.camera === 'Spectator';
-    let input = !this.running || this.menu || free || this.paused ? {} : controls;
+    let input = !this.running || this.menu || this.options.open || free || this.paused ? {} : controls;
     const before = this.sim.time;
     if (this.net) this.network(Math.min(0.25, real), input);
     else if (this.running && !this.paused) {
@@ -310,6 +340,7 @@ export class ArenaController {
     this.simMs = performance.now() - t0;
     this.events();
     if (this.running && this.sim.winner) {
+      this.targeting.endSession();
       this.running = this.menu = false;
       this.windows.state.windows.main.mini = false;
       this.open();
@@ -321,24 +352,28 @@ export class ArenaController {
     this.audio.update(dt);
     const elapsed = this.sim.winner || this.net ? dt : this.running ? Math.max(0, this.sim.time - before) : dt;
     this.animationTime += elapsed;
-    this.render(elapsed, dt);
+    this.render(elapsed, dt, Math.min(real, 0.25));
     if (t0 > (this.nextSample || 0) && (this.panelOpen || this.windows.state.pins.length)) {
       this.nextSample = t0 + 200;
       this.panel.sample();
     }
   }
-  render(dt, real = dt) {
+  render(dt, real = dt, presentationDt = real) {
     const g = this.game,
       sim = this.sim,
       v = this.settings;
     if (this.environment?.world !== sim.world) {
       this.environment?.dispose();
       this.environment = new Environment(this.scene, sim.world);
+      this.scene.traverse((o) => {
+        if (o.isLight) o.layers.enable(BLACK_SURFACE_LAYER);
+      });
     }
     const me = this.me;
     this.subject =
       me.dead && me.respawn < this.config.respawnDelay - 0.8 && !sim.winner ? sim.find(me.lastAttacker) || me : me;
     this.rig.update(this, this.subject, real, this.controls || {});
+    this.targeting.scenarios.camera();
     const camera = this.rig.camera;
     this.fill.position.set(-16, 23, 14).applyQuaternion(this.subject.quaternion).add(this.subject.position);
     this.environment.update(camera, this.animationTime, {
@@ -347,6 +382,7 @@ export class ArenaController {
       combatRadius: this.config.combatRadius,
     });
     this.effects.update(this, dt);
+    this.powers.update(dt, presentationDt);
     const { renderer, presentation: p } = g,
       { info } = renderer;
     const auto = info.autoReset;
@@ -358,32 +394,38 @@ export class ArenaController {
         const pass = p.renderPass,
           scene = pass.scene,
           view = pass.camera,
-          black = p.blackSurfacePass.enabled,
+          black = p.blackSurfacePass,
+          previousBlack = { enabled: black.enabled, scene: black.scene, camera: black.camera },
           bloom = p.bloomPass.strength;
         pass.scene = this.scene;
         pass.camera = camera;
-        p.blackSurfacePass.enabled = false;
-        p.setBloom(v.bloom);
+        black.enabled = this.powers.blackPass;
+        black.scene = this.scene;
+        black.camera = camera;
+        p.setBloom(v.bloom + this.powers.bloom);
         try {
           p.render(dt);
         } finally {
           pass.scene = scene;
           pass.camera = view;
-          p.blackSurfacePass.enabled = black;
+          Object.assign(black, previousBlack);
           p.setBloom(bloom);
         }
       } else renderer.render(this.scene, camera);
     } finally {
       info.autoReset = auto;
     }
-    this.hud.draw();
+    this.hud.draw(dt);
   }
   dispose() {
+    this.targeting?.endSession();
     this.abort.abort();
     this.input?.release();
     this.net?.disconnect();
+    this.options?.dispose();
     this.panel?.dispose();
     this.hud?.dispose();
+    this.powers?.reset();
     this.audio?.dispose();
     this.effects?.dispose();
     this.environment?.dispose();

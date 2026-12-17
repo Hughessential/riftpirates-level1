@@ -1,6 +1,10 @@
 import * as T from 'three';
+import { ARENA_SHIP_SIZE } from './ArenaPowers.js';
 import { createPlayerShip } from '../render/PlayerFleet.js';
 
+const prism = new T.Color(),
+  twist = new T.Quaternion();
+const spectrum = [0x9055ff, 0x32ceff, 0x49ffe2, 0xffeb64, 0xff537f, 0xdd47ff];
 const colors = {
   Ballistic: 0xffba47,
   Plasma: 0xaf65ff,
@@ -96,6 +100,15 @@ export class ArenaEffects {
   }
   event(e, a) {
     if (e.position.distanceToSquared(a.me.position) > 9000 ** 2) return;
+    if (e.type === 'voidImpact') {
+      const strength = a.powers.ultra?.impactEffects || 0;
+      const count = strength * a.settings.particles * (a.powers.visual?.reducedFlashing ? 6 : 18);
+      for (let i = 0; i < count; i++) {
+        v.randomDirection().multiplyScalar(35 + 75 * rand());
+        this.emit(e.position, v, 0.15 + rand() * 0.18, 1.7, spectrum[i % spectrum.length], 4);
+      }
+      return;
+    }
     const big = e.type === 'kill' || e.type === 'destroy',
       shot = e.type === 'fire';
     const color = e.critical
@@ -132,6 +145,28 @@ export class ArenaEffects {
     this.glow.put(pos, q, width * 3, width * 3, len, color, 4);
     this.glow.put(pos, q, width * 6, width * 6, len, color, 1.3);
   }
+  voidShot(head, direction, width, length, trail, age, id, reduced, beam = false) {
+    // Match the original Void Beam's hue cycle and traveling cross-shaped glints.
+    const hue = (age * (reduced ? 0.16 : 0.8) + id * 0.137) % 1;
+    q.setFromUnitVectors(z, direction);
+    pos.copy(head).addScaledVector(direction, -length * 0.5);
+    this.solid.put(pos, q, width, width, length, prism.setHSL(hue, 0.95, 0.58), 2.4);
+    this.glow.put(pos, q, width * 2.1, width * 2.1, length, prism, 2.8);
+    if (!beam) {
+      const glint = (((age * 2.1 + id * 0.31) % 1) - 0.5) * length * 0.7;
+      pos.addScaledVector(direction, glint);
+      twist.setFromAxisAngle(z, age * 0.5).premultiply(q);
+      this.solid.put(pos, twist, width * 3, width * 0.13, length * 0.07, prism.setHSL(hue + 0.72, 0.55, 0.8), 2.4);
+      this.solid.put(pos, twist, width * 0.13, width * 2.4, length * 0.07, prism.setHSL(hue + 0.37, 1, 0.55), 2.4);
+    }
+    if (!trail) return;
+    const step = trail / spectrum.length;
+    for (let i = 0; i < spectrum.length; i++) {
+      pos.copy(head).addScaledVector(direction, -(i + 0.5) * step);
+      const size = width * (beam ? 1.65 : 1.8 - 0.24 * i);
+      this.glow.put(pos, q, size, size, step * 1.05, spectrum[i], reduced ? 2 : 5);
+    }
+  }
   update(a, dt) {
     const { sim, settings: s, rig } = a;
     this.batches.forEach((b) => (b.mesh.count = 0));
@@ -146,7 +181,7 @@ export class ArenaEffects {
         r = ship.quaternion;
       let model = this.ships.get(ship.id);
       if (!model) {
-        model = createPlayerShip(ship.ship, { size: 22, castShadow: false, receiveShadow: false });
+        model = createPlayerShip(ship.ship, { size: ARENA_SHIP_SIZE, castShadow: false, receiveShadow: false });
         if (!model) continue;
         this.ships.set(ship.id, model);
         this.root.add(model);
@@ -220,6 +255,21 @@ export class ArenaEffects {
       const color = colors[p.weapon],
         width = Math.min(depth * 0.012, plasma ? 10 : missile ? 3.5 : p.weapon === 'Scatter' ? 2.7 : 2);
       const len = Math.min(depth * 0.24, plasma ? 14 : missile ? 19 : p.weapon === 'Scatter' ? 10 : 23);
+      if (p.ultra) {
+        const trail = Math.min(depth * 0.8, len * 3 * s.ultraProjectileTrails);
+        this.voidShot(
+          p.position,
+          v.copy(p.velocity).normalize(),
+          width * 1.3,
+          len,
+          trail,
+          sim.time - p.launched,
+          p.id,
+          a.powers.visual.reducedFlashing,
+        );
+        if (s.hitboxes) this.spheres.put(p.position, q, p.radius, p.radius, p.radius, 0xffb331, 3);
+        continue;
+      }
       q.setFromUnitVectors(z, v.copy(p.velocity).normalize());
       this.solid.put(p.position, q, width, width, len, missile ? 0xff4218 : 0xfffbee, 3);
       this.glow.put(p.position, q, width * 2, width * 2, len * 1.25, color, 4.3);
@@ -245,7 +295,20 @@ export class ArenaEffects {
         if (e.end) {
           this.start.copy(e.position);
           if (cockpit && ship) this.start.add(pos.set(1, -1.4, -5).applyQuaternion(ship.quaternion));
-          this.segment(this.start, e.end, (e.weapon === 'Beam' ? 0.55 : 1.25) * (1 - t) * (cockpit ? 0.25 : 1), color);
+          const width = (e.weapon === 'Beam' ? 0.55 : 1.25) * (1 - t) * (cockpit ? 0.25 : 1);
+          if (e.ultra)
+            this.voidShot(
+              e.end,
+              v.subVectors(e.end, this.start).normalize(),
+              width,
+              this.start.distanceTo(e.end),
+              s.ultraProjectileTrails && this.start.distanceTo(e.end),
+              f.age,
+              e.id,
+              a.powers.visual.reducedFlashing,
+              true,
+            );
+          else this.segment(this.start, e.end, width, color);
         }
         if (ship && !cockpit) {
           pos.set(0, 0, -12).applyQuaternion(ship.quaternion).add(e.position);

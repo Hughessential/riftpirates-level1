@@ -11,14 +11,19 @@ import {
   validateConfig,
 } from '../../shared/Config.js';
 import { lockedKeys } from '../../shared/protocol.js';
-import { localSchema, localDefaults, validLocal } from './Settings.js';
-import { bindings, pad, validateBindings } from './ArenaInput.js';
+import { hasUltraUltimateAccess, BLACK_ARMOR_DEFAULTS } from '../config/abilities.js';
+import { powerSettings, localSchema, localDefaults, validLocal } from './Settings.js';
+import { bindings, pad, validateBindings, validateButtons, adjustControl } from './ArenaInput.js';
+import { TargetingTools } from './targeting/TargetingTools.js';
+import { developerPage } from './targeting/TargetingPanels.js';
 import { serverURL } from './Network.js';
 
 const all = { ...schema, ...localSchema };
 const pins = ['Frame', 'Combat', 'Network', 'World'];
 const groups = [
   'Launch',
+  'Powers',
+  'Targeting',
   'Match',
   'Arena',
   'Flight',
@@ -66,7 +71,7 @@ function row(k, s) {
   const spec = ` min="${s.min}" max="${s.max}" step="${s.step}"`;
   const field = s.options
     ? `<select ${attr}>${options(s.options)}</select>`
-    : typeof s.default === 'boolean'
+    : typeof s.default === 'boolean' || s.unit === 'on'
       ? `<input type="checkbox" ${attr}>`
       : `<input type="range" ${attr} ${spec}><input type="number" ${attr} ${spec}>`;
   return `<div class="labLine crLine"><span>${s.label}</span>${field}</div>`;
@@ -105,7 +110,7 @@ const extras = {
     button('capture', 'Capture PNG') +
     button('metrics', 'Reset sample') +
     '</div>',
-  Controls: `<p class="labHint">Left stick click switches between flight and panel navigation. Use D-pad to move and adjust, A to select, B to return. LB / RB roll · LT boost · RT fire · A brake · B secondary · X lock · Y cycle · D-pad up / down thrust, left / right dodge · View rear · Start menu</p>
+  Controls: `<p class="labHint">Left stick click switches between flight and panel navigation. Use D-pad to move and adjust, A to select, B to return. LB / RB roll · LT boost · RT fire · A brake · B secondary · X select (hold to release) · Y cycle · D-pad up / down thrust, left / right dodge · View rear · Start menu</p>
     <details><summary>Controller buttons</summary>
     ${pairs(pad, (k) => `<label class="labLine">${k}${button('pad-' + k, '')}</label>`)}</details>
     ${pairs(bindings, (k) => `<label class="labLine">${k.replace(/[A-Z]/g, (c) => ' ' + c)}${button('bind-' + k, '')}</label>`)}${button('defaultKeys', 'Reset bindings')}`,
@@ -116,7 +121,52 @@ const extras = {
     <div class="labActionGrid">${button('save', 'Save')}${button('load', 'Load')}${button('export', 'Export JSON')}${button('import', 'Import JSON')}</div>
     <textarea aria-label="Preset JSON" data-json spellcheck="false" maxlength="32768"></textarea>`,
 };
+function powerPage() {
+  const tuning = (category, title) =>
+    `<details class="crPowerTuning"><summary>${title}</summary>${powerSettings
+      .filter((s) => s.category === category)
+      .map((s) => row(s.key, s))
+      .join('')}</details>`;
+  const ultra = hasUltraUltimateAccess();
+  return `<div class="labSectionHead"><h3>Powers</h3>${button('reset-Powers', 'Reset tuning')}</div>
+    <p class="labHint" data-power-note></p>
+    <div class="crPower crGod">${row('godMode', schema.godMode)}
+      <p>Block damage to your shields and hull until switched off.</p>
+    </div>
+    <div class="crPower crArmor">
+      <div><kbd>1</kbd><strong>Black Armor</strong><output data-armor-state></output></div>
+      <p data-armor-info></p>
+      <div class="labActionGrid">${button('armor', 'Activate', 'labPrimary')}${button('armorReady', 'Reset cooldown')}</div>
+    </div>
+    ${
+      ultra
+        ? `<div class="crPower crUltra">
+      <div><kbd>2</kbd><strong>Ultra-Ultimate</strong><output data-ultra-state></output></div>
+      <p>Black Armor + God Haki. Dodge to teleport. Press 2 again to end the transformation.</p>
+      <p data-ultra-info></p>
+      <div class="labActionGrid">${button('ultra', 'Activate', 'labPrimary')}${button('ultraReady', 'Reset cooldown')}</div>
+    </div>`
+        : ''
+    }
+    <div data-power-tuning>
+      ${tuning('ability', 'Black Armor · Timing, finish & sound')}
+      ${
+        ultra
+          ? tuning('ultraGameplay', 'Ultra · Combat & field radius') +
+            tuning('ultraAura', 'Ultra · Aura & ribbons') +
+            tuning('ultraLightning', 'Ultra · Black lightning') +
+            tuning('ultraPresentation', 'Ultra · Armor, effects & sound')
+          : ''
+      }
+    </div>`;
+}
+
 function page(group) {
+  if (group === 'Powers') return powerPage();
+  if (group === 'Targeting')
+    return developerPage(
+      `${row('godMode', { ...schema.godMode, label: 'Player invulnerability' })}<div class="tgGrid">${transport}</div>`,
+    );
   if (group === 'Launch') return launch;
   const fields = pairs(all, (k, s) => (s.group === group ? row(k, s) : ''));
   return `<div class="labSectionHead"><h3>${group === 'Custom' ? 'Custom build' : group}</h3>${fields ? button('reset-' + group, 'Reset category') : ''}</div>${fields}${extras[group] || ''}`;
@@ -137,16 +187,18 @@ export class ArenaPanel {
       <div class="labSelector"><select data-section aria-label="Crucible sections"></select>
       ${button('detach', icon('detach'))}${button('diagnostics', 'Metrics')}${button('controls', 'Keys')}${button('setup', icon('dock'))}</div>
       <div class="labPages">${groups.map((name) => `<section class="labPage" id="labPage-cr${name}" hidden>${page(name)}</section>`).join('')}</div></div>
-      <footer class="labFooter">${button('undo', '↶')}${button('redo', '↷')}<p role="status"></p>${button('exit', 'Exit arena', 'labDanger')}${button('hidePanel', 'Hide')}</footer></dialog>
-      <button data-cr="panel" class="labBadge"><strong>CRUCIBLE</strong><kbd>F2</kbd></button>
+      <footer class="labFooter">${button('undo', '↶')}${button('redo', '↷')}<p role="status"></p>${button('settings', 'Settings', 'crSettingsButton')}${button('exit', 'Exit arena', 'labDanger')}${button('hidePanel', 'Hide')}</footer></dialog>
+      <div class="crQuick"><button data-cr="settings" class="labBadge"><strong>SETTINGS</strong><kbd>F1</kbd></button>
+      <button data-cr="panel" class="labBadge"><strong>CRUCIBLE</strong><kbd>F2</kbd></button></div>
       <button class="crRecover" data-cr="pass">Enable clicks</button><div class="crPins"></div>`;
     this.$ = (selector) => this.root.querySelector(selector);
     this.dialog = this.$('dialog');
+    this.targetTools = new TargetingTools(this);
     this.$('.labMode').insertAdjacentHTML(
       'afterend',
       `<div class="labStrip">${transport}${button('repair', '✚')}${button('restart', '↻')}</div>`,
     );
-    this.badge = this.$('.labBadge');
+    this.badge = this.$('.crQuick');
     document.body.append(this.root);
     this.tools = this;
     arena.windows = this.windows = new WorkspaceWindows(this, pins, {
@@ -220,11 +272,12 @@ export class ArenaPanel {
   }
   navigate(action) {
     const a = this.testing;
+    if (action === 'cycle') return a.options.show();
     const menu = this.$('[data-section]');
     const controls = [
       menu,
-      ...this.root.querySelectorAll('.labPage :is(button,select,input,summary),.labFooter button'),
-    ].filter((el) => el.getClientRects().length && !el.disabled);
+      ...this.root.querySelectorAll('.labPage:not([hidden]) :is(button,select,input,summary),.labFooter button'),
+    ].filter((el) => el.getClientRects().length && !el.matches(':disabled'));
     if (!controls.length) return;
     let at = controls.indexOf(document.activeElement);
     const next = (list, i) => list[(i + list.length) % list.length];
@@ -239,17 +292,7 @@ export class ArenaPanel {
       const target = at < 0 ? menu : next(controls, at + (action === 'ascend' ? -1 : 1));
       target.focus();
       target.scrollIntoView({ block: 'nearest' });
-    } else {
-      const target = controls[at];
-      if (action === 'brake') return target.click();
-      if (action !== 'dodgeLeft' && action !== 'dodgeRight') return;
-      const delta = action === 'dodgeLeft' ? -1 : 1;
-      if (target.options?.length) target.value = next(target.options, target.selectedIndex + delta).value;
-      else if (target.type === 'checkbox') return target.click();
-      else if (target.type === 'range' || target.type === 'number') target.stepUp(delta);
-      else return;
-      for (const type of ['input', 'change']) target.dispatchEvent(new Event(type, { bubbles: true }));
-    }
+    } else adjustControl(controls[at], action);
   }
   bind() {
     const a = this.testing,
@@ -280,7 +323,14 @@ export class ArenaPanel {
       const el = e.target,
         k = el.dataset.config;
       if (k && el.value !== '') {
-        const val = el.type === 'checkbox' ? el.checked : el.matches('select') ? el.value : +el.value;
+        const val =
+          el.type === 'checkbox'
+            ? all[k].unit === 'on'
+              ? Number(el.checked)
+              : el.checked
+            : el.matches('select')
+              ? el.value
+              : +el.value;
         if (k === 'mode')
           this.$('[data-count]').value =
             { Duel: 1, Training: 3, 'Free Flight': 0, Stress: 15 }[val] ?? Math.min(7, a.config.maxPlayers - 1);
@@ -296,6 +346,7 @@ export class ArenaPanel {
       if (d.profile) {
         a.player[d.profile] = el.value.trim() || 'Pilot';
         if (!a.net) a.sim.updatePlayer(a.id, a.player);
+        if (d.profile === 'ship') a.powers.configure();
       }
       if (d.bot) {
         const patch = { [d.bot]: d.bot === 'team' ? +el.value : el.value };
@@ -390,10 +441,9 @@ export class ArenaPanel {
             throw Error();
           loadout[key] = val;
         }
-        const buttons = Object.keys(pad).map((key) => v.buttons?.[key]);
-        if (buttons.some((n) => !Number.isInteger(n) || n < 0 || n > 31) || new Set(buttons).size !== buttons.length)
-          throw Error();
-        a.input.buttons = Object.fromEntries(Object.keys(pad).map((k) => [k, v.buttons[k]]));
+        const buttons = validateButtons(v.buttons);
+        if (!buttons) throw Error();
+        a.input.buttons = buttons;
         a.input.map = map;
         Object.assign(a.player, loadout);
         a.sim.updatePlayer(a.id, a.player);
@@ -412,6 +462,15 @@ export class ArenaPanel {
     const roster = el('roster');
     const count = Math.min(23, Math.max(0, Math.floor(+el('count').value)));
     const commands = {
+      armor: () => a.powers.request('armor'),
+      ultra: () => a.powers.request('ultra'),
+      armorReady: () => {
+        if (!a.net) a.me.armorCooldown = 0;
+      },
+      ultraReady: () => {
+        if (!a.net && a.powers.authorized) a.me.ultraCooldown = 0;
+      },
+      settings: () => a.options.show(),
       panel: () => {
         if (a.panelOpen && !w.hidden && !a.clean) this.close();
         else a.open();
@@ -466,6 +525,7 @@ export class ArenaPanel {
       },
       defaults: () => {
         this.edit({ ...defaults, ...localDefaults });
+        this.targetTools.action('reset');
         a.input.map = { ...bindings };
         a.input.buttons = { ...pad };
         a.speed = 1;
@@ -582,6 +642,7 @@ export class ArenaPanel {
       const k = el.dataset.cr;
       if (k.startsWith('pin-')) el.setAttribute('aria-pressed', this.windows.state.pins.includes(k.slice(4)));
       if (k === 'pause') el.textContent = a.paused ? '▶' : 'Ⅱ';
+      if (k === 'reset-Powers') el.disabled = !!n;
       if (k === 'step') el.disabled = !a.paused || !!n;
       if (k === 'inspect') el.setAttribute('aria-pressed', a.inspect);
       if (k.startsWith('pad-')) el.textContent = 'Button ' + a.input.buttons[k.slice(4)];
@@ -598,6 +659,7 @@ export class ArenaPanel {
       if (k === 'launch') el.textContent = a.running ? 'New solo match' : 'Launch solo';
       if (k === 'hidePanel') el.textContent = a.menu ? 'Resume' : 'Hide';
     });
+    this.targetTools.syncMode();
     this.root.dataset.mode = a.mode;
     each('.labMode', (el) => (el.textContent = a.mode));
     this.$('[data-lobby]').hidden = !n;
@@ -633,6 +695,7 @@ export class ArenaPanel {
     this.sample();
   }
   sample() {
+    this.targetTools.sample();
     const a = this.testing,
       n = a.net,
       sim = a.sim,
@@ -641,6 +704,46 @@ export class ArenaPanel {
       const el = this.$(selector);
       if (el.textContent !== text) el.textContent = text;
     };
+    const { powers } = a;
+    const cd = (s) => (s > 0 ? s.toFixed(1) + ' s cooldown' : 'Ready');
+    const enabled = (key, value) => {
+      this.$('[data-cr="' + key + '"]').disabled = !value;
+    };
+    this.$('[data-power-tuning]').hidden = !!n;
+    write(
+      '[data-power-note]',
+      n
+        ? 'Server timing applies. Only Black Armor is available in shared matches.'
+        : !a.running
+          ? 'Launch solo, then press F2 in flight to use these controls.'
+          : !powers.flying
+            ? 'Resume flight to activate powers. F2 keeps combat live.'
+            : 'Solo flight · Changes here stay in The Crucible.',
+    );
+    const armor = n ? BLACK_ARMOR_DEFAULTS : powers.armor;
+    write('[data-armor-state]', me.armorTime ? me.armorTime.toFixed(1) + ' s active' : cd(me.armorCooldown));
+    write(
+      '[data-armor-info]',
+      armor.duration + ' s of invulnerability followed by a ' + armor.cooldown + ' s cooldown.',
+    );
+    enabled('armor', powers.flying && !me.armorTime && !me.armorCooldown);
+    enabled('armorReady', !n && me.armorCooldown > 0);
+    if (powers.ultra) {
+      const u = powers.ultra;
+      write('[data-ultra-state]', n ? 'Solo only' : me.ultraActive ? 'Active' : cd(me.ultraCooldown));
+      write(
+        '[data-ultra-info]',
+        Math.round(u.fieldRadius) +
+          ' m radius · ' +
+          u.projectileMultiplier +
+          '× weapons · ' +
+          u.cooldown +
+          ' s cooldown',
+      );
+      write('[data-cr=ultra]', me.ultraActive ? 'Deactivate' : 'Activate');
+      enabled('ultra', powers.flying && !n && !me.ultraCooldown);
+      enabled('ultraReady', !n && me.ultraCooldown > 0);
+    }
     write('[data-clocktext]', sim.time.toFixed(1) + ' s · ' + Math.round(a.fps) + ' fps');
     if (n) {
       const seats = n.players.map(

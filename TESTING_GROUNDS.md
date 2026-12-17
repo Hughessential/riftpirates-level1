@@ -85,6 +85,8 @@ Combat DPS uses a rolling two-second simulation window. Accuracy counts distinct
 
 Select **The Crucible** in **Pilot** or **Arena**, or open [the development URL](http://127.0.0.1:8000/?lab=1&arena=crucible). The arena suspends the current lab encounter. **F2** opens live controls while flying. **Exit arena** restores the encounter, inspector and original workspace. The arena has its own layout, presets and control bindings. See [the pilot and developer guide](CRUCIBLE.md).
 
+**F2 → Targeting** opens a live, detachable panel with geometry, aiming, tracking, sounds, presets, drills and profiling. **F1 → Targeting** adjusts the pilot's preferences. Start **Reference flight · 82%** to inspect the sight in a paused solo match. **F3** resumes. See the [targeting playtest guide](docs/crucible-targeting.md).
+
 Private Crucible matches use a [dedicated authoritative server](docs/crucible-network.md). Pause, single-step, time scaling and solo recovery commands are disabled in multiplayer. The server validates host edits. The existing `game.testing.attachSession({ metrics() { return {...}; } })` adapter remains available for other integrations outside solo testing. Detach with `attachSession(null)` before entering the arena.
 
 ### Validation

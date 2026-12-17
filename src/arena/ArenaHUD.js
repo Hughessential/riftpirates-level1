@@ -1,5 +1,5 @@
 import { Vector3, Quaternion } from 'three';
-import { weaponStats, leadPoint, sensorRange, hostile } from '../../shared/Weapons.js';
+import { weaponStats, leadPoint, hostile } from '../../shared/Weapons.js';
 import { activeRadius } from '../../shared/Flight.js';
 
 const aqua = '#63ffeb',
@@ -174,14 +174,9 @@ export class ArenaHUD {
     }
     this.text(distance(range) + '  /  RDR', x, y + 73, 10, blue, 'center');
   }
-  sight(me, contacts) {
-    const a = this.a,
-      { sim, settings: v } = a,
-      w = this.w,
-      h = this.h,
-      now = performance.now();
-    const target = sim.find(me.target),
-      weapon = weaponStats(me, sim.config);
+  navigation(me) {
+    const { sim, settings: v } = this.a,
+      w = this.w;
     if (v.labels)
       for (const m of sim.world.landmarks)
         if (this.project(m.position))
@@ -193,7 +188,20 @@ export class ArenaHUD {
             '#e3ceff',
             'center',
           );
-    if (target && !target.dead && contacts.includes(target)) {
+    if (me.position.length() > activeRadius(sim.config) * 0.9) {
+      this.text('RIFT INTERFERENCE   /   RETURN', w / 2, 109, 12, danger, 'center', true);
+      this.marker(origin, aqua, 'RETURN', true);
+    }
+  }
+  legacySight(me, contacts) {
+    const a = this.a,
+      { sim, settings: v } = a,
+      w = this.w,
+      h = this.h,
+      now = performance.now();
+    const target = contacts.find((o) => o.id === me.target),
+      weapon = weaponStats(me, sim.config);
+    if (target) {
       const x = w / 2 - 124,
         d = me.position.distanceTo(target.position);
       this.plate(x, 16, 248, 57, danger);
@@ -266,12 +274,8 @@ export class ArenaHUD {
       this.text('!  MISSILE INBOUND  !', w / 2, h * 0.31 + 1, 12, danger, 'center', true);
       this.marker(threat.position, danger, '');
     }
-    if (me.position.length() > activeRadius(sim.config) * 0.9) {
-      this.text('RIFT INTERFERENCE   /   RETURN', w / 2, 109, 12, danger, 'center', true);
-      this.marker(origin, aqua, 'RETURN', true);
-    }
   }
-  draw() {
+  draw(dt) {
     const a = this.a,
       { sim, settings: v, net: n, me } = a,
       { width, height, x, y } = a.game.viewport,
@@ -282,17 +286,22 @@ export class ArenaHUD {
       0.46,
       Math.min(width / 970, height / 575, (+document.documentElement.dataset.uiScale || 1.1) / 1.1),
     );
+    this.deviceScale = scale * dpr;
     const w = (this.w = width / scale),
       h = (this.h = height / scale);
     if (
       canvas.width !== Math.round(width * dpr) ||
       canvas.height !== Math.round(height * dpr) ||
+      width !== this.cssWidth ||
+      height !== this.cssHeight ||
       x !== this.left ||
       y !== this.top
     ) {
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       Object.assign(canvas.style, { left: x + 'px', top: y + 'px', width: width + 'px', height: height + 'px' });
+      this.cssWidth = width;
+      this.cssHeight = height;
       this.left = x;
       this.top = y;
     }
@@ -302,6 +311,7 @@ export class ArenaHUD {
     const now = performance.now(),
       config = sim.config;
     if (!a.running) {
+      if (a.targeting.sample) a.targeting.draw(this, dt);
       const winner = sim.find(sim.winner)?.name || sim.winner;
       const status =
         n?.status === 'countdown'
@@ -376,11 +386,25 @@ export class ArenaHUD {
     else if (team) this.text('YOUR TEAM  ' + me.team + '   /   FIRST TO ' + config.scoreLimit, 32, 104, 12, aqua);
     else if (sim.ships.length > 1)
       this.text('LEAD  ' + leader.name + '  ' + leader.kills + ' / ' + config.scoreLimit, 32, 104, 12, white);
-    const range = sensorRange(sim, me);
-    const contacts = sim.ships.filter(
-      (o) => o !== me && !o.dead && o.position.distanceToSquared(me.position) <= range * range,
-    );
-    if (!me.dead) this.sight(me, contacts);
+    if (!me.dead) {
+      this.navigation(me);
+      a.targeting.draw(this, dt);
+    } else if (a.targeting.frame.ready) a.targeting.reset();
+    if (!me.dead) {
+      const cooldown = (n) => (n ? Math.ceil(n) + 's' : 'READY');
+      const armor = me.armorTime ? me.armorTime.toFixed(1) + 's' : cooldown(me.armorCooldown);
+      this.plate(22, h - 170, 266, 29);
+      this.text('1 ARMOR ' + armor, 34, h - 151, 11, me.armorTime ? '#dd9cff' : white);
+      if (a.powers.authorized && !a.net)
+        this.text(
+          '2 ULTRA ' + (me.ultraActive ? 'ON' : cooldown(me.ultraCooldown)),
+          138,
+          h - 151,
+          11,
+          me.ultraActive ? aqua : white,
+        );
+      if (config.godMode && !a.net) this.text('GOD', 274, h - 151, 11, gold, 'right', true);
+    }
     this.plate(22, h - 137, 266, 109);
     this.text(me.classId.toUpperCase(), 36, h - 114, 11, white, 'left', true);
     this.text(Math.round(me.velocity.length()) + ' M/S', 272, h - 113, 14, me.boosting ? gold : white, 'right');
@@ -469,7 +493,7 @@ export class ArenaHUD {
               : me.protection > 0
                 ? 'SPAWN SHIELD  ' + me.protection.toFixed(1)
                 : '';
-    if (alert) this.text(alert, w / 2, h * 0.23, 13, gold, 'center');
+    if (alert && !a.targeting.scenarios.reference) this.text(alert, w / 2, h * 0.23, 13, gold, 'center');
     if (me.boosting && !v.reducedMotion && v.motion > 0) {
       for (let i = 0; i < 32; i++) {
         const t = i * 2.399,

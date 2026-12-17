@@ -235,6 +235,49 @@ try {
   const performance = await both(profileDuel);
   writeFileSync(output + 'duel-performance' + suffix + '.json', JSON.stringify(performance, null, 2));
   console.log('Duel opening profiles', performance);
+  const tick = await guest.evaluate(() => RIFT.arena.sim.tick);
+  await guest.keyboard.press('F1');
+  await guest.click('.crSettings [data-pref=music]');
+  await guest.keyboard.down('w');
+  await wait(guest, (tick) => RIFT.arena.sim.tick > tick + 10, tick);
+  assert.deepEqual(
+    await guest.evaluate(() => {
+      const a = RIFT.arena;
+      return [a.options.open, a.paused, a.input.keys.size, a.me.velocity.length(), RIFT.audio.musicGain.gain.value];
+    }),
+    [true, false, 0, 0, 0],
+  );
+  assert.ok(await host.evaluate(() => !RIFT.arena.options.open && RIFT.audio.musicGain.gain.value > 0));
+  await guest.keyboard.up('w');
+  await guest.keyboard.press('Escape');
+  await wait(guest, () => !RIFT.arena.options.open && RIFT.arena.running);
+  console.log('PASS: guest settings keep the server running with neutral flight and a private audio mix.');
+
+  await guest.keyboard.press('2');
+  await guest.keyboard.press('1');
+  await both((p) =>
+    wait(
+      p,
+      (id) => {
+        const a = RIFT.arena;
+        return a.sim.find(id)?.armorTime > 0 && a.powers.views.get(id)?.black?.active;
+      },
+      rival,
+    ),
+  );
+  assert.ok(
+    await guest.evaluate(() => {
+      const a = RIFT.arena;
+      a.panel.sample();
+      return (
+        !a.me.ultraActive &&
+        a.panel.$('[data-config=godMode]').disabled &&
+        a.panel.$('[data-cr=armorReady]').disabled &&
+        a.panel.$('[data-cr=ultra]').disabled
+      );
+    }),
+  );
+  console.log('PASS: Black Armor replicated to both pilots, solo powers and cooldown resets locked.');
 
   // Try a guest-side mutation and verify the server replaces it without
   // replicating the fabricated score or sending a damage instruction.
