@@ -145,11 +145,12 @@ try {
   assert.match(await page.$eval('#deathLine', e => e.textContent), /ESCAPE TEST HULL FAILURE/);
 
   const beforeLab = (await snapshot()).save;
-  assert.ok(await page.$('#labScene option[value="escape"]'), 'The escape is selectable in the existing lab UI');
+  await page.evaluate(() => window.RIFT.testing.enter());
+  assert.ok(await page.$('#labScene option[value="escape"]'), 'Final Escape is selectable after entering the lab');
   await page.evaluate(() => {
     const g = window.RIFT, lab = g.testing;
-    lab.enter(); lab.setShip('neon-wraith'); lab.setAugmentRank('prismLance', 2); lab.setXPLevel(8);
-    lab.loadScene('escape'); lab.setPanelOpen(true);
+    lab.setShip('neon-wraith'); lab.setAugmentRank('prismLance', 2); lab.setXPLevel(8);
+    lab.loadScene('escape'); lab.setPanelOpen(true); lab.setMode('PAUSED');
   });
   const held = await page.evaluate(() => {
     const g = window.RIFT, before = g.escape.elapsed;
@@ -160,7 +161,7 @@ try {
   const retry = await page.evaluate(() => {
     const g = window.RIFT, lab = g.testing;
     const build = { ranks: { ...g.upgrades.ranks }, ship: g.player.shipId, level: g.xp.level };
-    lab.setPanelOpen(false); lab.setSetting('godMode', false);
+    lab.setPanelOpen(false); lab.setMode('LIVE'); lab.setSetting('godMode', false);
     g.player.takeDamage(1e6, 'LAB ESCAPE FAILURE');
     lab.restorePlayer();
     return { build, after: { ranks: { ...g.upgrades.ranks }, ship: g.player.shipId, level: g.xp.level },

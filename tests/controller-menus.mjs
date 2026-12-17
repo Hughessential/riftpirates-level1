@@ -149,6 +149,8 @@ try {
   // Every testing-ground control class is reachable and editable without a mouse.
   await page.evaluate(() => { RIFT.testingPanel._setUnlocked(true, {quiet:true}); __go('#testingGroundsBtn'); __press(0); });
   assert.equal(await page.evaluate(() => RIFT.testing.panelOpen), true);
+  assert.equal(await page.evaluate(() => RIFT.testing.padMenu), false, 'Lab defaults to flight');
+  await page.evaluate(() => __press(1)); // Explicitly hand the controller to the lab.
   const god = await page.evaluate(() => { __go('[data-setting="godMode"]'); const before=document.activeElement.checked; __press(0); return {before,after:document.activeElement.checked}; });
   assert.notEqual(god.before, god.after);
   const speed = await page.evaluate(() => { __go('#labTimeScale'); const before=document.activeElement.value; __press(15); return {before,after:document.activeElement.value}; });
@@ -172,7 +174,7 @@ try {
   assert.equal(await page.evaluate(() => RIFT.testing.active), false);
 
   // South skips the celebratory reveal before becoming the retry action.
-  await page.evaluate(() => { __go('#testingGroundsBtn'); __press(0); __go('#labTab-arena'); __press(0); __go('[data-action="victory"]'); __press(0); });
+  await page.evaluate(() => { __go('#testingGroundsBtn'); __press(0); __press(1); __go('#labTab-arena'); __press(0); __go('[data-action="victory"]'); __press(0); });
   assert.equal(await page.evaluate(() => document.activeElement.id), 'victorySkip', 'Controller starts on the reveal skip action');
   await page.evaluate(() => __press(0));
   assert.equal(await page.evaluate(() => RIFT.resultsScreen.presentation.revealing), false);

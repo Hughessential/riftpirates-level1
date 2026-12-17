@@ -74,12 +74,12 @@ export class CameraRig {
     }
 
     // ease between framings so encounter transitions feel like one move
-    this.cur.dist = damp(this.cur.dist, this.target.dist, 2.5, dt);
+    this.cur.dist = damp(this.cur.dist, this.target.dist * (this.testing?.getTuning('cameraDistance') ?? 1), 2.5, dt);
     this.cur.height = damp(this.cur.height, this.target.height, 2.5, dt);
     this.cur.look = damp(this.cur.look, this.target.look, 2.5, dt);
 
     // mild FOV kick on boost, slight tighten while aiming
-    const fovTarget = this.target.fov + (boosting ? 10 : 0) - (Input.aiming ? 6 : 0);
+    const fovTarget = this.target.fov + (this.testing?.getTuning('cameraFov', 0) ?? 0) + (boosting ? 10 : 0) - (Input.aiming ? 6 : 0);
     c.fov = damp(c.fov, fovTarget, 6, dt);
     c.updateProjectionMatrix();
 

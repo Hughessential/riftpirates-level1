@@ -169,6 +169,7 @@ export class Environment {
     const o = this._free(this.asteroids);
     if (!o) return;
     o.g.position.set(opts.x ?? rand(-26, 26), opts.y ?? rand(-10, 16), opts.z ?? SPAWN_Z);
+    o.labFrozen = false;
     o.g.visible = true;
     o.active = true;
     o.spin = { x: rand(-0.6, 0.6), y: rand(-0.6, 0.6) };
@@ -180,6 +181,7 @@ export class Environment {
     const o = this._free(this.debris);
     if (!o) return;
     o.g.position.set(rand(-26, 26), rand(-9, 15), SPAWN_Z);
+    o.labFrozen = false;
     o.g.visible = true;
     o.active = true;
     o.spin = { x: rand(-2, 2), y: rand(-2, 2) };
@@ -193,6 +195,7 @@ export class Environment {
     const side = chance(0.5) ? -1 : 1;
     o.g.position.set(side * rand(26, 44), rand(-16, 20), SPAWN_Z);
     o.g.rotation.set(rand(0, TAU), rand(0, TAU), rand(0, TAU));
+    o.labFrozen = false;
     o.g.visible = true;
     o.active = true;
     o.spin = { x: rand(-0.1, 0.1), y: rand(-0.15, 0.15) };
@@ -204,6 +207,7 @@ export class Environment {
     if (!o) return;
     const side = chance(0.5) ? -1 : 1;
     o.g.position.set(side * rand(20, 30), rand(-8, 10), SPAWN_Z);
+    o.labFrozen = false;
     o.g.visible = true;
     o.active = true;
     o.spin = { x: 0, y: rand(-0.2, 0.2) };
@@ -214,6 +218,7 @@ export class Environment {
     const o = this._free(this.crates);
     if (!o) return;
     o.g.position.set(opts.x ?? rand(ARENA.minX + 3, ARENA.maxX - 3), opts.y ?? rand(-5, 10), opts.z ?? SPAWN_Z);
+    o.labFrozen = false;
     o.g.visible = true;
     o.active = true;
     o.spin = { x: 1.2, y: 0.9 };
@@ -255,6 +260,7 @@ export class Environment {
     if (!o) return;
     o.g.position.set(opts.x ?? rand(-6, 6), opts.y ?? rand(-4, 9), opts.z ?? SPAWN_Z);
     o.g.rotation.z = opts.rotation ?? rand(0, Math.PI);
+    o.labFrozen = false;
     o.g.visible = true;
     o.active = true;
     o.drift = opts.drift ?? rand(-0.5, 0.5);
@@ -337,7 +343,7 @@ export class Environment {
     // --- scrolling solids ---
     for (const pool of [this.asteroids, this.debris, this.wrecks, this.pylons]) {
       for (const o of pool) {
-        if (!o.active) continue;
+        if (!o.active || o.labFrozen) continue;
         o.g.position.z += ws * (o.zf ?? 1) * dt;
         o.g.rotation.x += o.spin.x * dt;
         o.g.rotation.y += o.spin.y * dt;
@@ -366,7 +372,7 @@ export class Environment {
 
     // --- crates ---
     for (const o of this.crates) {
-      if (!o.active) continue;
+      if (!o.active || o.labFrozen) continue;
       o.g.position.z += ws * (o.zf ?? 1) * dt;
       o.g.rotation.x += o.spin.x * dt;
       o.g.rotation.y += o.spin.y * dt;

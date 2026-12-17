@@ -149,8 +149,7 @@ try {
   await page.evaluate(() => window.RIFT.prepareTitle());
   assert.equal(await page.$eval('#bossIntro', el => el.hidden), true, 'Title return clears every cinematic layer');
   assert.equal(await page.evaluate(() => document.body.classList.contains('bossIntroActive')), false);
-  // Replaying from the held lab console must return live controls when the
-  // reveal ends, even though input was disabled at the moment it began.
+  // Cinematics own flight until the reveal ends, even with the live panel open.
   const labReplay = await page.evaluate(async () => {
     const g = window.RIFT;
     const inputUrl = performance.getEntriesByType('resource').map(entry => entry.name)
@@ -159,11 +158,11 @@ try {
     g.testing.enter();
     g.testing.loadScene('tower1', { introOnly: true });
     const held = g.director.intro.active && g.testing.panelOpen && !input.enabled;
-    g.testing.setPanelOpen(false);
     for (let i = 0; i < 6 * 60; i++) window.__introStep(1 / 60);
-    return { held, state:g.director.state, enabled:input.enabled, frozen:g.player.frozen };
+    return { held, state:g.director.state, enabled:input.enabled, frozen:g.player.frozen, open:g.testing.panelOpen };
   });
   assert.equal(labReplay.held, true);
+  assert.equal(labReplay.open, true);
   assert.equal(labReplay.state, 'TOWER_1_COMBAT');
   assert.equal(labReplay.enabled, true); assert.equal(labReplay.frozen, false);
   assert.deepEqual(errors, []);

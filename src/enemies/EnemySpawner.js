@@ -108,6 +108,7 @@ class Enemy {
   die() {
     if (!this.alive) return;
     this.game.enemies.abilities.cancel(this);
+    if (this.game.testing?.active) this.game.testing.metrics.kill(this.target);
     this.alive = false;
     const g = this.game;
     const t = this.type;
@@ -159,7 +160,7 @@ class Enemy {
   }
 
   update(dt, game) {
-    if (!this.active || !this.alive) return;
+    if (!this.active || !this.alive || this.labFrozen) return;
     const t = this.type;
     const p = game.player;
     // Status duration expires in game time; only the affected enemy's action
@@ -174,8 +175,10 @@ class Enemy {
     this.augmentSlowT = Math.max(0, this.augmentSlowT - dt);
     if (!this.augmentSlowT) this.augmentSlowFactor = 1;
     dt *= slow;
-    const moveScale = game.testing?.getTuning('enemySpeed') ?? 1;
+    const moveScale = (game.testing?.getTuning('enemySpeed') ?? 1) * (this.labSpeed ?? 1);
     const actionDt = dt;
+    const lab = game.testing?.active ? game.testing : null;
+    const oldX = this.x, oldY = this.y, oldZ = this.z;
     dt *= moveScale;
     this.phase += dt;
 
@@ -201,7 +204,7 @@ class Enemy {
         this.despawn();
         return;
       }
-    } else switch (t.behavior) {
+    } else switch (lab?.settings?.behavior || t.behavior) {
       case 'intercept': {
         // Imported recon craft fly a banking figure-eight toward the player's
         // lane, then peel out. Their noses stay forward instead of drone-spinning.
@@ -278,12 +281,17 @@ class Enemy {
 
     this.mesh.position.set(this.x, this.y, this.z);
 
+    if (lab && actionDt > 0) {
+      this.labVX = (this.x - oldX) / actionDt;
+      this.labVY = (this.y - oldY) / actionDt;
+      this.labVZ = (this.z - oldZ) / actionDt;
+    }
     // Movement and firing have independent tuning clocks.
     dt = actionDt;
     // --- firing ---
     if (t.projectileDamage > 0 && this.special?.phase !== 'windup') {
       if (this.burstLeft > 0) {
-        this.burstT -= dt;
+        this.burstT -= dt * (this.escapeFlight ? 1 : lab?.getTuning('aggression') ?? 1);
         if (this.burstT <= 0) {
           this._shoot(game);
           this.burstLeft -= 1;
@@ -448,6 +456,10 @@ export class EnemySpawner {
     if (!pool) return null;
     const e = pool.find((o) => !o.active);
     if (!e) return null;
+    e.labType = typeKey;
+    e.labSpeed = 1;
+    e.labVX = e.labVY = e.labVZ = 0;
+    e.labFrozen = false;
     e.spawn(this.game, x, y, z, opts);
     this.abilities.reset(e);
     // A kill can leave this pooled object listed until the next update.

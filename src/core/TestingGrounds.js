@@ -7,13 +7,17 @@ import { PLAYER_SHIPS, isPlayerShipId } from '../render/PlayerFleet.js';
 import { ENEMY_TYPES } from '../enemies/EnemyTypes.js';
 import { Target } from '../combat/Target.js';
 import { $, clamp } from './Utils.js';
-import { TUNING_SCHEMA, TUNING_VERSION, TUNING_BY_KEY, normalizeTuning, tuningChanges, tuningDefaults } from './TuningRegistry.js';
+import { TUNING_SCHEMA, TUNING_VERSION, TUNING_BY_KEY, normalizeTuning, tuningValue, tuningChanges, tuningDefaults } from './TuningRegistry.js';
+import { LabMetrics } from './LabMetrics.js';
+import { TestingInspector } from './TestingInspector.js';
+import { LabExperiments } from './LabExperiments.js';
 import { TestingGizmos } from './TestingGizmos.js';
 
 const defaults = () => ({ godMode: true, infiniteBoost: true, unlimitedRolls: false,
-  autoFire: false, timeScale: 1, freezeEnemies: false, trail: true, bloom: null,
+  autoFire: false, keyboard: true, controller: true, mouse: true, audioPaused: false,
+  refill: false, advanced: false, pick: false, damageLabels: true, timeScale: 1, freezeEnemies: false, behavior: '', trail: true, bloom: null,
   hitboxes: false, projectiles: false, targeting: false, ranges: false,
-  spawns: false, bounds: false, ai: false });
+  spawns: false, bounds: false, ai: false, vectors: false, weaponRange: false, locks: false, paths: false });
 const PRESET_KEY = 'riftpirates-testing-tuning-v1';
 const SCENES = {
   sandbox: [STATE.TESTING],
@@ -33,31 +37,132 @@ const GUNS = ['rapidFire', 'twinFangs', 'broadsides', 'helixVolley', 'prismLance
 export class TestingGrounds {
   constructor(game) {
     this.game = game;
+    this.experiments = new LabExperiments(this);
+    this.inspector = new TestingInspector(this);
+    this.metrics = new LabMetrics(this);
+    this.ray = new THREE.Raycaster();
+    this.ndc = new THREE.Vector2();
+    this.mouseTarget = new THREE.Vector3();
+    this.colors = {};
     this.active = false;
+    this.mode = 'LIVE';
+    this.resumeMode = 'LIVE';
     this.panelOpen = false;
+    this.minimized = false;
+    this.padMenu = false;
+    this.clean = false;
+    this.session = null;
     this.settings = defaults();
     this.tuning = tuningDefaults();
+    this.bounds = {};
     this.sceneId = 'sandbox';
     this.dummies = [];
     this.dummyDamage = 0;
     this.damageSamples = [];
-    this.elapsed = 0;
+    this.elapsed = this.tick = 0;
     this.fps = 60;
     this.gizmos = new TestingGizmos(game.scene);
     // Runtime systems consult this object only while `active` is true.
     for (const system of [game.player, game.player.exhaust, game.projectiles, game.fx, game.camera3]) system.testing = this;
   }
 
-  changed() { this.onChange?.(); }
+  changed(key) { this.onChange?.(key); }
+
+  // A network adapter can attach local presentation tools to an existing match.
+  // It cannot start a test run, edit combat state or acquire a local clock.
+  get developer() { return this.active || !!this.session; }
+  attachSession(adapter = null) {
+    if (this.active || (adapter && typeof adapter.metrics !== 'function')) return false;
+    if (adapter) this.game.testingPanel?.prepare();
+    this.inspector.reset();
+    this.session = adapter;
+    this.panelOpen = !!adapter;
+    this.mode = this.resumeMode = 'LIVE';
+    this.clean = this.padMenu = false;
+    this.settings = defaults();
+    this.settings.godMode = this.settings.infiniteBoost = false;
+    this.tuning = tuningDefaults();
+    this.elapsed = this.tick = this.dummyDamage = 0;
+    this.metrics.reset();
+    Input.reset();
+    Input.blockMenuCarryover();
+    Input.lab = adapter ? this : null;
+    this.gizmos.hide();
+    this._environment();
+    this.game._resize();
+    this.game.syncMusicPause();
+    this.changed();
+    return true;
+  }
+
+  get simulationPaused() { return this.active && this.mode === 'PAUSED'; }
+  get held() { return this.simulationPaused || this.game.paused; }
+  get audioPaused() { return this.developer && (this.simulationPaused || this.settings.audioPaused); }
+  get cameraActive() { return !!this.inspector?.cameraActive; }
+  get flightArea() {
+    const {arenaWidth:w,arenaHeight:h} = this.tuning, area = this.bounds;
+    area.minX = -w/2; area.maxX = w/2;
+    area.minY = 2-h/2; area.maxY = 2+h/2;
+    return area;
+  }
+  get canStep() {
+    const g = this.game;
+    return this.simulationPaused && g.running && !g.paused && !document.hidden &&
+      !g.death.active && !g._terminalOutcome && !g.director.inUpgrade && !g.upgradeScreen.open && !g.upgradeScreen.closing;
+  }
+
+  setMode(mode) {
+    if (!this.developer || !['LIVE', 'INSPECT', 'PAUSED'].includes(mode) || (this.session && mode === 'PAUSED')) return false;
+    if (mode === this.mode) return true;
+    const pauseChanged = this.simulationPaused !== (mode === 'PAUSED');
+    this.mode = mode;
+    if (mode !== 'PAUSED') this.resumeMode = mode;
+    if (pauseChanged) {
+      Input.reset();
+      Input.blockMenuCarryover();
+    } else Input.releaseDesktop();
+    this.game.syncMusicPause();
+    this.changed('mode');
+    return true;
+  }
+
+  togglePause() { return this.setMode(this.simulationPaused ? this.resumeMode : 'PAUSED'); }
+
+  step(count = 1) {
+    if (![1, 5, 10].includes(count) || !this.canStep) return false;
+    this.stepping = true;
+    try {
+      for (let i = 0; i < count && this.canStep; i++) this.game.advanceSimulation(1 / 60);
+    } finally { this.stepping = false; }
+    this.game.syncMusicPause();
+    this.changed('step');
+    return true;
+  }
+
+  setPadMenu(enabled) {
+    if (!this.developer) return;
+    this.padMenu = !!enabled && this.panelOpen;
+    if (!this.padMenu && document.activeElement?.closest?.('#labDesktop')) document.activeElement.blur();
+    Input.blockMenuCarryover();
+    this.changed('input');
+  }
 
   enter({ tutorial = false } = {}) {
+    this.game.testingPanel?.prepare();
+    if (this.session) return this.setPanelOpen(true);
     if (this.active && this.game.running && this.game.player.alive && !tutorial) {
       this.setPanelOpen(true);
       return;
     }
     this.settings = defaults();
     this.tuning = tuningDefaults();
+    this.mode = this.resumeMode = 'LIVE';
+    this.clean = this.padMenu = false;
+    this.colors = {};
+    this.inspector.reset();
+    this.experiments.reset();
     this.active = true;
+    Input.lab = this;
     this._disposeEncounter();
     this.game.hangar?.close();
     Audio2.init(); Audio2.resume();
@@ -67,10 +172,17 @@ export class TestingGrounds {
     // ordinary Testing Grounds entry remains the existing free-flight sandbox.
     this.loadScene(this.game.tutorial.active ? 'approach1' : 'sandbox');
     this.spawnDummies();
-    this.setPanelOpen(true);
+    this.setPanelOpen(this.game.testingPanel?.windows?.state.visible ?? true);
   }
 
   deactivate() {
+    this.inspector.reset();
+    this.game.player.labFrozen = false;
+    this.game.player.reticle.position.set(0,.05,-26);
+    Input.lab = null;
+    this.session = null;
+    this.clean = this.padMenu = this.minimized = false;
+    this.mode = this.resumeMode = 'LIVE';
     this.game.ultraUltimate?.reset();
     this.game.escape.dispose();
     this._disposeDummies();
@@ -80,7 +192,10 @@ export class TestingGrounds {
     this.settings = defaults();
     this.tuning = tuningDefaults();
     this.gizmos.hide();
-    this._applyRenderScale(1);
+    this.colors = {};
+    this.experiments.reset();
+    this._environment();
+    this._applyRenderScale();
     this.damageSamples.length = 0;
     Input.reset();
     this.changed();
@@ -88,44 +203,131 @@ export class TestingGrounds {
   }
 
   exit() {
+    if (this.session) return this.attachSession(null);
     if (!this.active) return;
     if (this.onExit) this.onExit();
     else this.game.prepareTitle();
   }
 
-  setPanelOpen(open) {
-    if (!this.active) return;
+  setPanelOpen(open, { remember = true } = {}) {
+    if (!this.developer) return;
     this.panelOpen = Boolean(open);
-    Input.reset();
-    Input.enabled = !this.panelOpen && !this.game.paused && !this.game.director.inUpgrade && !this.game.director.intro.active;
-    this.game.syncMusicPause();
-    this.changed();
+    if (!open && this.padMenu) this.setPadMenu(false);
+    this.changed(remember ? 'visibility' : '');
   }
 
   setSetting(key, value) {
-    if (!this.active || !Object.hasOwn(this.settings, key)) return;
-    if (key === 'timeScale') this.settings[key] = clamp(Number(value) || 1, .1, 2);
-    else if (key === 'bloom') this.setBloom(value);
+    if (!this.developer || !Object.hasOwn(this.settings, key)) return false;
+    if (this.session && !['keyboard','controller','mouse','pick','audioPaused','damageLabels','hitboxes',
+      'projectiles','targeting','ranges','spawns','bounds','ai','vectors','weaponRange','locks','paths'].includes(key)) return false;
+    if (key === 'timeScale' && !Number.isFinite(Number(value))) return false;
+    if (key === 'behavior' && !['','hold','strafe','dive','intercept','guard'].includes(value)) return false;
+    if (this.settings[key] === value) return true;
+    if (key === 'bloom') return this.setBloom(value);
+    this.experiments.remember();
+    if (key === 'timeScale') this.settings[key] = clamp(Number(value), .05, 5);
+    else if (key === 'behavior') this.settings.behavior = value;
     else this.settings[key] = Boolean(value);
+    if (key === 'advanced' && !value) this._applyTuning(this.tuning);
+    if (key === 'keyboard') Input.releaseKeyboard();
+    if (key === 'controller') Input.blockMenuCarryover();
+    if (key === 'mouse' || key === 'pick') Input.releasePointer();
     if (key === 'trail' && !this.settings.trail) this.game.player.exhaust.reset();
     this.game.syncMusicPause();
-    this.changed();
+    if (key === 'refill' && value && this.game.player.shield > 0) this.game.player.shieldBroken = false;
+    this.changed('setting:' + key);
+    return true;
   }
 
   getTuning(key, fallback = 1) {
-    return this.active && Object.hasOwn(this.tuning, key) ? this.tuning[key] : fallback;
+    return (this.active || (this.session && TUNING_BY_KEY[key]?.category === 'visual')) && Object.hasOwn(this.tuning, key) ? this.tuning[key] : fallback;
   }
 
-  setTuning(key, value) {
+  setTuning(key, value, fine = false) {
     const item = TUNING_BY_KEY[key];
-    if (!this.active || !item || !Number.isFinite(Number(value))) return false;
-    this._applyTuning({ ...this.tuning, [key]: value });
+    if (!this.developer || !Object.hasOwn(TUNING_BY_KEY,key) || !Number.isFinite(Number(value))) return false;
+    if (this.session && (item.category !== 'visual' || key === 'asteroids')) return false;
+    const effective = tuningValue(item, value, this.settings.advanced, fine);
+    if (effective !== this.tuning[key]) {
+      this.experiments.remember();
+      if (['maxHealth','shieldCapacity','boostCapacity'].includes(key)) this._applyTuning({ ...this.tuning, [key]:effective });
+      else {
+        this.tuning[key] = effective;
+        if (key === 'renderScale') this._applyRenderScale();
+        if (['fog','stars','exposure'].includes(key)) this._environment();
+      }
+    }
+    this.changed('tuning:' + key);
+    return true;
+  }
+
+  setColors(colors) {
+    if (!this.active) return;
+    this.experiments.remember();
+    for (const key of ['projectile','trail']) this.colors[key] = /^#[0-9a-f]{6}$/i.test(colors?.[key]) ? colors[key] : null;
+    this.changed('colors');
+  }
+
+  setResource(key, value) {
+    const p = this.game.player;
+    if (!this.active || !p.alive || !Number.isFinite(Number(value))) return false;
+    const max = { health:p.stats.maxHealth*this.tuning.maxHealth, shield:p.stats.shieldMax*this.tuning.shieldCapacity,
+      boost:p.stats.boostCapacity*this.tuning.boostCapacity };
+    if (key === 'xp') this.game.xp.xp = clamp(Number(value),0,this.game.xp.next - 1);
+    else if (Object.hasOwn(max,key)) {
+      p[key] = clamp(Number(value), key === 'health' ? 1 : 0, max[key]);
+      if (key === 'shield') { p.shieldBroken = p.shield === 0; p.timeSinceHit = 0; }
+    } else return false;
+    this.changed('resource');
+    return true;
+  }
+
+  _environment() {
+    const g = this.game;
+    g.scene.fog.density = .0075 * this.tuning.fog;
+    g.renderer.toneMappingExposure = 1.18 * this.tuning.exposure;
+    for (const field of [g.env.starA,g.env.starB]) {
+      field.geometry.setDrawRange(0, Math.round(field.geometry.attributes.position.count * this.tuning.stars));
+    }
+  }
+
+  rayAt(x,y) {
+    const g = this.game, view = g.viewport || { x:0,y:0,...g.display };
+    this.ndc.set((x - view.x) * 2 / view.width - 1, 1 - (y - view.y) * 2 / view.height);
+    g.camera.updateMatrixWorld();
+    this.ray.setFromCamera(this.ndc,g.camera);
+    return this.ray.ray;
+  }
+
+  aimPoint() {
+    const { x,y } = Input.aimPoint;
+    const ray = this.rayAt(x,y);
+    if (ray.direction.z >= -.05) return null;
+    let z = -30, closest = Infinity;
+    for (const target of this.game.targets) {
+      if (!target.alive || !target.targetable) continue;
+      const d = ray.distanceSqToPoint(target.pos);
+      if (d < target.radius ** 2 && d < closest) { z = target.pos.z; closest = d; }
+    }
+    return ray.at((z-ray.origin.z)/ray.direction.z,this.mouseTarget);
+  }
+
+  resetSettings() {
+    if (!this.active) return false;
+    this.experiments.remember();
+    this.settings = defaults();
+    this.colors = {};
+    this._applyTuning(tuningDefaults());
+    Input.releaseDesktop();
+    Input.blockMenuCarryover();
+    this.game.syncMusicPause();
     this.changed();
     return true;
   }
 
   resetTuning(category = null) {
     if (!this.active) return;
+    this.experiments.remember();
     const defaultsMap = tuningDefaults();
     const next = { ...this.tuning };
     for (const item of TUNING_SCHEMA) if (!category || item.category === category) next[item.key] = defaultsMap[item.key];
@@ -135,7 +337,7 @@ export class TestingGrounds {
 
   _applyTuning(values) {
     const previous = this.tuning;
-    const next = normalizeTuning(values);
+    const next = normalizeTuning(values,this.settings.advanced,true);
     const p = this.game.player;
     // Capacity edits preserve the live percentage without mutating authored stats.
     for (const [key, stat, field] of [
@@ -145,10 +347,13 @@ export class TestingGrounds {
     ]) {
       const oldMax = p.stats[stat] * previous[key];
       const newMax = p.stats[stat] * next[key];
-      p[field] = oldMax > 0 ? Math.min(newMax, p[field] / oldMax * newMax) : Math.min(p[field], newMax);
+      if (oldMax === newMax) continue;
+      p[field] = this.settings.refill ? newMax : oldMax > 0 ? Math.min(newMax, p[field] / oldMax * newMax) : Math.min(p[field], newMax);
     }
+    if (p.shield > 0) p.shieldBroken = false;
     this.tuning = next;
-    this._applyRenderScale();
+    this._environment();
+    if (next.renderScale !== previous.renderScale) this._applyRenderScale();
   }
 
   _applyRenderScale() {
@@ -180,7 +385,7 @@ export class TestingGrounds {
     if (!this.active || !name || ['__proto__', 'prototype', 'constructor'].includes(name)) return false;
     const presets = this._readPresets();
     if (!Object.hasOwn(presets, name) && Object.keys(presets).length >= 50) return false;
-    presets[name] = { version: TUNING_VERSION, tuning: normalizeTuning(this.tuning), savedAt: new Date().toISOString() };
+    presets[name] = { version: TUNING_VERSION, tuning: normalizeTuning(this.tuning,true,true), colors:{...this.colors}, savedAt: new Date().toISOString() };
     if (!this._writePresets(presets)) return false;
     this.changed();
     return true;
@@ -190,6 +395,7 @@ export class TestingGrounds {
     if (!this.active) return false;
     const preset = this._readPresets()[name];
     if (!preset?.tuning || preset.version > TUNING_VERSION) return false;
+    this.setColors(preset.colors);
     this._applyTuning(preset.tuning);
     this.changed(); return true;
   }
@@ -204,14 +410,17 @@ export class TestingGrounds {
 
   exportTuning() {
     return JSON.stringify({ kind: 'rift-pirates-testing-tuning', version: TUNING_VERSION,
-      tuning: normalizeTuning(this.tuning), changes: tuningChanges(this.tuning) }, null, 2);
+      tuning: normalizeTuning(this.tuning,true,true), colors:{...this.colors}, changes: tuningChanges(this.tuning) }, null, 2);
   }
 
   importTuning(text) {
     if (!this.active) return false;
     try {
       const parsed = typeof text === 'string' ? JSON.parse(text) : text;
-      if (!parsed || typeof parsed !== 'object' || !parsed.tuning || parsed.version > TUNING_VERSION) return false;
+      if (parsed?.kind !== 'rift-pirates-testing-tuning' || !Number.isInteger(parsed.version)
+        || parsed.version < 1 || parsed.version > TUNING_VERSION || !parsed.tuning || Array.isArray(parsed.tuning)
+        || typeof parsed.tuning !== 'object') return false;
+      this.setColors(parsed.colors);
       this._applyTuning(parsed.tuning);
       this.changed(); return true;
     } catch { return false; }
@@ -247,7 +456,9 @@ export class TestingGrounds {
   setAugmentRank(id, rank) {
     if (!this.active || !Object.hasOwn(UPGRADES, id) || !Number.isFinite(Number(rank))) return;
     const ranks = { ...this.game.upgrades.ranks, [id]: clamp(Math.floor(Number(rank)), 0, 50) };
-    this._rebuild(ranks);
+    const disabled = { ...this.experiments.disabled };
+    delete disabled[id];
+    return this._rebuild(ranks,disabled);
   }
 
   applyPreset(id) {
@@ -260,17 +471,14 @@ export class TestingGrounds {
     this._rebuild(Object.fromEntries(presets[id].map(key => [key, 1])));
   }
 
-  _rebuild(ranks) {
+  _rebuild(ranks, disabled = {}) {
     const g = this.game, p = g.player;
-    // Editing a build dismisses a pending card, instead of leaving stale offers.
-    if (g.director.data.awaitingAugment) {
-      g.director.data.awaitingAugment = false;
-      g.director.data.picks = Math.min(3, g.director.data.picks + 1);
-    } else if (g.director.state === STATE.UPGRADE_5) {
-      this.loadScene('boss');
-    }
-    g.upgradeScreen.hide();
-    g.upgrades.reset();
+    if (g.upgradeScreen.open || g.upgradeScreen.closing || g.director.inUpgrade) return false;
+    this.experiments.remember();
+    this.experiments.previous = this.experiments.build();
+    this.experiments.disabled = disabled;
+    g.upgrades.ranks = {};
+    g.upgrades.taken.length = 0;
     for (const id of Object.keys(UPGRADES)) {
       const rank = clamp(Math.floor(ranks[id] || 0), 0, 50);
       if (!rank) continue;
@@ -279,15 +487,33 @@ export class TestingGrounds {
     }
     const s = buildAugmentStats(g.upgrades.ranks, g.xp.level);
     g.upgrades.stats = s;
+    const prev = p.stats;
     p.stats = s;
+    p.blocksLeft = clamp(p.blocksLeft + s.freeBlocks - prev.freeBlocks, 0, s.freeBlocks);
     p.blockCapacity = s.freeBlocks;
-    p.blocksLeft = s.freeBlocks;
-    p.secondWindUsed = 0;
-    p.health = Math.min(p.health, s.maxHealth);
-    p.shield = Math.min(p.shield, s.shieldMax);
-    p.boost = Math.min(p.boost, s.boostCapacity);
-    g.weapon.reset(); g.augmentEffects.reset(); g.projectiles.reset();
-    this.changed();
+    for (const [field,stat,key] of [['health','maxHealth','maxHealth'],['shield','shieldMax','shieldCapacity'],
+      ['boost','boostCapacity','boostCapacity']]) {
+      const max = s[stat] * this.tuning[key];
+      p[field] = this.settings.refill && prev[stat] !== s[stat] ? max : Math.min(p[field],max);
+    }
+    // Active shots, temporary effects, spent rescues and ship pose survive edits.
+    this.changed('build');
+    return true;
+  }
+
+  restart() {
+    if (!this.active) return false;
+    const phase = this.game.encounter?.phase, dummies = this.dummies.length;
+    if (this.sceneId === 'boss' && phase != null) this.setBossPhase(phase + 1);
+    else this.loadScene(this.sceneId);
+    if (dummies) this.spawnDummies();
+  }
+
+  clearEffects() {
+    if (!this.active) return false;
+    this.game.fx.reset();
+    this.game.damageNumbers.reset();
+    this.game.player.exhaust.reset();
   }
 
   _disposeObject(root) {
@@ -324,6 +550,8 @@ export class TestingGrounds {
   loadScene(id, { introOnly = false } = {}) {
     if (!this.active || !Object.hasOwn(SCENES, id)) return;
     const g = this.game, p = g.player;
+    this.inspector.selected = null;
+    p.labFrozen = false;
     g.director.clearPresentation();
     g.escape.dispose();
     g._resultsFinalized = false;
@@ -356,7 +584,9 @@ export class TestingGrounds {
     p.boosting = false; p.exhaust.reset();
     g.camera3.reset(); g.hud.reset(); g.hud.show();
     $('boostBtn').classList.remove('hidden'); $('fireBtn').classList.remove('hidden');
-    this.sceneId = id; this.dummyDamage = 0; this.damageSamples.length = 0; this.elapsed = 0;
+    this.scoutClock = this.rockClock = 0;
+    this.sceneId = id; this.dummyDamage = 0; this.damageSamples.length = 0; this.elapsed = this.tick = 0;
+    this.metrics.reset();
     for (const state of introOnly ? SCENES[id].slice(0, 1) : SCENES[id]) g.director.go(state);
     if (id === 'sandbox') {
       g.env.setSpeed(5); g.env.setNexusPresence(.35);
@@ -370,7 +600,7 @@ export class TestingGrounds {
     $('titleCard').classList.add('hidden');
     $('banner').textContent = '';
     this.restorePlayer();
-    Input.reset(); Input.enabled = !this.panelOpen && !g.director.intro.active;
+    Input.reset(); Input.enabled = !g.director.intro.active;
     g.syncMusicPause();
     this.changed();
   }
@@ -411,7 +641,8 @@ export class TestingGrounds {
     if (!this.active || !this.game.testRun) return false;
     const g = this.game;
     if (g._terminalOutcome) this.loadScene('sandbox');
-    this.setPanelOpen(false);
+    this.setMode('LIVE');
+    this.setPanelOpen(false, { remember:false });
     g.death.end();
     g.director.clearPresentation();
     if (victory) {
@@ -564,13 +795,15 @@ export class TestingGrounds {
     this.game.xp.level = clamp(Math.floor(Number(level) || 1), 1, 18);
     this.game.xp.xp = 0;
     this.game.xp.next = Math.round(120 * 1.35 ** (this.game.xp.level - 1));
-    this._rebuild({ ...this.game.upgrades.ranks });
+    this._rebuild({ ...this.game.upgrades.ranks }, this.experiments.disabled);
   }
 
   setBloom(value) {
     if (!this.active) return;
+    this.experiments.remember();
     this.settings.bloom = value === null ? null : clamp(Number(value) || 0, 0, 1.5);
-    this.changed();
+    this.changed('bloom');
+    return true;
   }
 
   burstFX() {
@@ -585,23 +818,32 @@ export class TestingGrounds {
     Audio2.init(); Audio2.resume(); Audio2.playWeapon(kind);
   }
 
-  beforeWorld(dt) {
+  beforeWorld(dt, rendering = false) {
     if (!this.active) return;
     const p = this.game.player;
     if (this.settings.infiniteBoost) p.boost = p.stats.boostCapacity * this.getTuning('boostCapacity');
     if (this.settings.unlimitedRolls) { p.rollCd = 0; p.boost = Math.max(p.boost, 24); }
     this.elapsed += dt;
+    this.tick++;
+    this.metrics.begin(p);
+    if (this.sceneId === 'sandbox') {
+      this.scoutClock += dt * this.tuning.spawnRate;
+      this.rockClock += dt * this.tuning.asteroids;
+      if (this.scoutClock >= 1) { this.scoutClock %= 1; this.game.enemies.spawnOffscreen('scout'); }
+      if (this.rockClock >= 1) { this.rockClock %= 1; this.game.env.spawnAsteroid(); }
+    }
     while (this.damageSamples.length && this.elapsed - this.damageSamples[0].time > 2) this.damageSamples.shift();
     for (const dummy of this.dummies) {
+      if (dummy.labFrozen) continue;
       dummy.crystal.rotation.y += dt * .6;
       dummy.crystal.rotation.z += dt * .25;
     }
-    this.gizmos.update(this.game, this.settings);
+    if (!rendering) this.gizmos.update(this.game, this.settings);
   }
 
   snapshot() {
     const g = this.game, p = g.player;
-    return { active: this.active, panelOpen: this.panelOpen, settings: { ...this.settings },
+    return { active: this.active, mode: this.mode, elapsed: this.elapsed, tick: this.tick, panelOpen: this.panelOpen, settings: { ...this.settings },
       tuning: { ...this.tuning }, presets: this.listTuningPresets(),
       sceneId: this.sceneId, shipId: p.shipId || PLAYER_SHIPS[0].id, ranks: { ...g.upgrades.ranks },
       phase: g.encounter?.phase === undefined ? 0 : g.encounter.phase + 1,

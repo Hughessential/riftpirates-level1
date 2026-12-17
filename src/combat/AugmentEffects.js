@@ -89,7 +89,11 @@ export class AugmentEffects {
     if (!target.alive || !target.targetable || !(amount > 0)) return 0;
     if (secondary) this.secondaryDepth++;
     const vulnerable = (target.cosmicVulnerableUntil || 0) > (this.cosmic?.time || 0) && target.damageScale >= 1;
-    try { return target.damage(Math.min(1e12, amount * (vulnerable ? 1.3 : 1)), crit); }
+    try {
+      const dealt = target.damage(Math.min(1e12, amount * (vulnerable ? 1.3 : 1)), crit);
+      if (this.game.testing?.active) this.game.testing.metrics?.damage(target,dealt);
+      return dealt;
+    }
     finally { if (secondary) this.secondaryDepth--; }
   }
 

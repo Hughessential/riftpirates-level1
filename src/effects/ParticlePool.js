@@ -221,7 +221,7 @@ export class ParticlePool {
     f.on = true;
     f.t = 0;
     f.T = (o.flashTime ?? 0.22) * lifeScale;
-    f.scale = (o.flashScale ?? 1) * sizeScale;
+    f.scale = (o.flashScale ?? 1) * sizeScale * (this.testing?.getTuning('explosionSize') ?? 1);
     f.sp.visible = true;
     f.sp.material.color.set(o.flashColor ?? 0xffffff);
     f.sp.position.set(x, y, z);

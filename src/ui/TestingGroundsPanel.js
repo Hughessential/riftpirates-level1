@@ -1,7 +1,8 @@
 import { UPGRADES, AUGMENT_CATEGORIES } from '../systems/UpgradeSystem.js';
 import { PLAYER_SHIPS } from '../render/PlayerFleet.js';
 import { WEAPON_AUDIO } from '../core/AudioManager.js';
-import { Input } from '../core/Input.js';
+import { header } from './WorkspaceWindows.js';
+import { WorkspaceControls, tuningRow } from './WorkspaceControls.js';
 import { TUNING_SCHEMA, TUNING_CATEGORIES } from '../core/TuningRegistry.js';
 import { ULTRA_TUNING_KEYS } from '../config/abilities.js';
 import './testing-grounds.css';
@@ -42,54 +43,57 @@ export class TestingGroundsPanel {
     this.search = '';
     this.category = 'ALL';
     this.rarity = 'ALL';
-    this.lastMessage = 'Configure your experiment, then close the console to fly.';
+    this.lastMessage = 'Isolated test run · No progress saved';
+    this.root = document.createElement('div');
+    this.root.id = 'labDesktop';
+    this.root.hidden = true;
+    document.body.append(this.root);
 
     this.dialog = document.createElement('dialog');
     this.dialog.id = 'testingGroundsPanel';
     this.dialog.className = 'labConsole';
+    this.dialog.dataset.panel = 'main';
     this.dialog.setAttribute('aria-labelledby', 'labTitle');
+    this._wireAccess();
+    this._addEntrances();
+  }
+
+  // Ordinary runs need only the access affordances and the unlock listener.
+  // Build the catalogues and delegated controls once, on first use.
+  prepare() {
+    if (this.tools) return;
     this.dialog.innerHTML = `
-      <header class="labHeader">
-        <div class="labHeaderMark" aria-hidden="true">[+]</div>
-        <div><span class="labEyebrow">RIFT PIRATES / DEVELOPER ACCESS</span><h2 id="labTitle">THE TESTING GROUNDS</h2><p>BREAK THE BUILD. FIND THE MAGIC.</p></div>
-        <div class="labWindowActions"><button type="button" id="labCollapse" aria-label="Collapse console" title="Collapse console">—</button><button type="button" class="labClose" id="labClose" aria-label="Close console and fly">×</button></div>
-      </header>
-      <div class="labSafety"><span class="labLiveDot"></span> ISOLATED TEST RUN <span>Scores, scrap and clears from this session are never banked.</span></div>
+      ${header('Testing grounds',true)}
       <div class="labWorkspace">
         <nav class="labNav" aria-label="Testing tools" role="tablist">
           ${[['pilot', '01', 'PILOT', 'Ships & survival'], ['augments', '02', 'AUGMENTS', 'Build anything'], ['arena', '03', 'ARENA', 'Spawn & challenge'], ['effects', '04', 'EFFECTS', 'Light & sound'], ['tuning', '05', 'TUNING', 'Live parameters'], ['debug', '06', 'DEBUG', 'Gizmos & tools']].map(([id, n, name, hint]) => `
             <button type="button" class="labTab" id="labTab-${id}" role="tab" data-tab="${id}" aria-controls="labPage-${id}" aria-selected="false"><small>${n}</small><strong>${name}</strong><span>${hint}</span></button>`).join('')}
-          <div class="labReadout" aria-label="Live test telemetry"><span>RANGE TELEMETRY</span><dl>
-            <div><dt>HULL</dt><dd data-readout="hull">—</dd></div><div><dt>SHIELD</dt><dd data-readout="shield">—</dd></div>
-            <div><dt>PROJECTILES</dt><dd data-readout="projectiles">—</dd></div><div><dt>HOSTILES</dt><dd data-readout="enemies">—</dd></div>
-            <div><dt>DUMMY DAMAGE</dt><dd data-readout="damage">—</dd></div><div><dt>DPS</dt><dd data-readout="dps">—</dd></div>
-          </dl><span class="labSimState">SIMULATION HELD</span></div>
         </nav>
         <div class="labPages">
           <section class="labPage" id="labPage-pilot" role="tabpanel" aria-labelledby="labTab-pilot">
-            <div class="labSectionHead"><div><span class="labEyebrow">YOUR SHIP. YOUR RULES.</span><h3>PILOT OVERRIDES</h3></div><span class="labPill">SESSION ONLY</span></div>
+            <div class="labSectionHead"><div><span class="labEyebrow">FLIGHT / SURVIVAL</span><h3>Pilot overrides</h3></div><span class="labPill">SOLO</span></div>
             <div class="labToggleGrid">${TOGGLES.map(([id, label, desc]) => `<label class="labToggle"><input type="checkbox" data-setting="${id}"><span class="labSwitch" aria-hidden="true"></span><span><strong>${label}</strong><small>${desc}</small></span></label>`).join('')}</div>
-            <div class="labSectionHead labSubhead"><h3>THE STOLEN FLEET</h3><span>ALL SIX / SAME STATS</span></div>
+            <div class="labSectionHead labSubhead"><h3>Ship selection</h3><span>COSMETIC</span></div>
             <div class="labShips">${PLAYER_SHIPS.map((ship, index) => `<button type="button" class="labShip" data-lab-ship="${ship.id}" aria-pressed="false"><small>HULL 0${index + 1}</small><img alt="" hidden><strong>${ship.name}</strong><span>${ship.tagline}</span></button>`).join('')}</div>
-            <div class="labControlRow"><label>SIMULATION SPEED<select id="labTimeScale">${[[.25, '0.25× / FRAME STUDY'], [.5, '0.5× / SLOW MOTION'], [1, '1× / REAL TIME'], [2, '2× / FAST FORWARD']].map(option).join('')}</select></label><label>PLAYER LEVEL<select id="labXPLevel">${Array.from({ length: 18 }, (_, i) => option([i + 1, `LEVEL ${i + 1}`])).join('')}</select></label><button type="button" data-action="xp">SET LEVEL</button></div>
+            <div class="labControlRow"><label>PLAYER LEVEL<select id="labXPLevel">${Array.from({ length: 18 }, (_, i) => option([i + 1, `LEVEL ${i + 1}`])).join('')}</select></label><button type="button" data-action="xp">SET LEVEL</button></div>
             <div class="labActionGrid"><button type="button" data-action="restore">RESTORE HULL + SHIELD</button><button type="button" data-action="damage">TAKE 40 DAMAGE</button><button type="button" data-action="shield">BREAK SHIELD</button><button type="button" data-action="dodge">TRIGGER PERFECT DODGE</button></div>
             <p class="labHint">Damage controls deliberately bypass god mode so you can test shield-break and low-health effects.</p>
             <div class="labActionGrid"><button type="button" data-action="identity">EDIT TEST PILOT NAME</button></div>
           </section>
           <section class="labPage" id="labPage-augments" role="tabpanel" aria-labelledby="labTab-augments" hidden>
-            <div class="labSectionHead"><div><span class="labEyebrow">${Object.keys(UPGRADES).length} AUGMENTS / EVERY COMBINATION</span><h3>BUILD A MONSTER</h3></div><span class="labPill" id="labBuildCount">0 STACKS</span></div>
+            <div class="labSectionHead"><div><span class="labEyebrow">${Object.keys(UPGRADES).length} AUGMENTS / EVERY COMBINATION</span><h3>Augments</h3></div><span class="labPill" id="labBuildCount">0 STACKS</span></div>
             <div class="labPresets"><button type="button" data-action="testWallet">TEST WALLET +5,000</button><button type="button" data-preset="all">ALL ${Object.keys(UPGRADES).length} / RANK 1</button><button type="button" data-preset="arsenal">FULL ARSENAL</button><button type="button" data-preset="empty" class="labDanger">CLEAR BUILD</button></div>
             <div class="labAugmentFilters"><label class="labSearch"><span class="labVisuallyHidden">Search augments</span><input id="labAugmentSearch" type="search" placeholder="SEARCH NAME, EFFECT OR WEAPON…" autocomplete="off"></label><label><span class="labVisuallyHidden">Filter augment category</span><select id="labAugmentCategory"><option value="ALL">ALL CATEGORIES</option>${Object.keys(AUGMENT_CATEGORIES).map(id => option([id, id])).join('')}</select></label></div>
             <label>RARITY <select id="labAugmentRarity">${['ALL', 'STANDARD', 'RARE', 'ULTRA-RARE', 'MYTHIC'].map(id => option([id, id])).join('')}</select></label><div id="labAugmentList" class="labAugmentList"></div><p id="labNoAugments" class="labHint" hidden>No augments match that search.</p>
             <p class="labHint">Set any rank from 0–50. Zero removes that augment. Changes apply to your current ship immediately.</p>
           </section>
           <section class="labPage" id="labPage-arena" role="tabpanel" aria-labelledby="labTab-arena" hidden>
-            <div class="labSectionHead"><div><span class="labEyebrow">EVERY ENCOUNTER / NO WAITING</span><h3>COMMAND THE RIFT</h3></div><span class="labPill" id="labSceneLabel">TEST RANGE</span></div>
-            <div class="labControlRow labSceneControls"><label>DESTINATION<select id="labScene">${SCENES.map(option).join('')}</select></label><button type="button" data-action="scene" class="labPrimary">LOAD SCENE →</button></div>
-            <div class="labControlRow"><label>ADMIRAL PHASE<select id="labBossPhase">${[[1, '01 / RIFT ADMIRAL'], [2, '02 / RIFT UNLEASHED'], [3, '03 / NEXUS OVERDRIVE'], [4, '04 / TOTAL DOMINION']].map(option).join('')}</select></label><button type="button" data-action="phase">LOAD BOSS PHASE</button></div>
+            <div class="labSectionHead"><div><span class="labEyebrow">EVERY ENCOUNTER / NO WAITING</span><h3>Encounter</h3></div><span class="labPill" id="labSceneLabel">TEST RANGE</span></div>
+            <div class="labControlRow labSceneControls"><label>DESTINATION<select id="labScene">${SCENES.map(option).join('')}</select></label><button type="button" data-action="scene" class="labPrimary">LOAD · RESTART REQUIRED</button></div>
+            <div class="labControlRow"><label>ADMIRAL PHASE<select id="labBossPhase">${[[1, '01 / RIFT ADMIRAL'], [2, '02 / RIFT UNLEASHED'], [3, '03 / NEXUS OVERDRIVE'], [4, '04 / TOTAL DOMINION']].map(option).join('')}</select></label><button type="button" data-action="phase">LOAD PHASE · REBUILD REQUIRED</button></div>
             <button type="button" data-action="intro">PLAY SELECTED BOSS INTRO</button>
             <div class="labActionGrid"><button type="button" data-action="victory">PREVIEW VICTORY</button><button type="button" data-action="defeat">PREVIEW DEATH</button></div>
-            <p class="labHint">Choose a tower, Inhibitor or Admiral, then PLAY INTRO to watch its arrival. Scene changes keep your ship, augments and overrides. Load FINAL ESCAPE to retry the collapse; turn god mode and infinite boost off to test difficulty.</p>
+            <p class="labHint">Choose a tower, Inhibitor or Admiral, then PLAY INTRO to watch its arrival. Scene changes keep your ship, augments and overrides. Load Final Escape to retry the collapse. Turn god mode and infinite boost off to test difficulty.</p>
             <div class="labSectionHead labSubhead"><h3>POPULATE THE RANGE</h3><span>SHIPS / TARGETS / DODGE PATTERNS</span></div>
             <div class="labControlRow"><label>ENEMY SHIP<select id="labEnemyType">${[['scout', 'SCOUT / MICRO RECON'], ['gunship', 'GUNSHIP'], ['heavy', 'HEAVY GUNNER'], ['elite', 'ELITE CAPTAIN'], ['shielder', 'SHIELD DRONE']].map(option).join('')}</select></label><label>COUNT<select id="labEnemyCount">${[1, 3, 5, 10].map(n => option([n, `${n} SHIP${n > 1 ? 'S' : ''}`])).join('')}</select></label><button type="button" data-action="enemy">SPAWN</button></div>
             <div class="labActionGrid"><button type="button" data-action="dummies">SPAWN TARGET DUMMIES</button><button type="button" data-action="bullets">SEND A BULLET FAN</button><button type="button" data-action="scrap">DROP SCRAP CACHE</button><button type="button" data-action="clear" class="labDanger">CLEAR ARENA</button></div>
@@ -99,13 +103,13 @@ export class TestingGroundsPanel {
             <div class="labSectionHead"><div><span class="labEyebrow">MAKE THE VOID SING</span><h3>LIGHT + SOUND LAB</h3></div><span class="labPill">18 WEAPON SOUNDS</span></div>
             <div class="labEffectCard"><div><h4>CINEMATIC BLOOM</h4><p>Dial in the neon glow. The scene default follows each encounter.</p></div><label class="labRange"><span id="labBloomValue">SCENE DEFAULT</span><input id="labBloom" type="range" min="0" max="1.5" step="0.05" value="0.8" aria-label="Bloom strength"></label><button type="button" data-action="bloomReset">SCENE DEFAULT</button></div>
             <div class="labActionGrid"><button type="button" data-action="fx">VOXEL EXPLOSION BURST</button><button type="button" data-action="dodge">PERFECT-DODGE EFFECTS</button><button type="button" data-action="blackArmor">ACTIVATE BLACK ARMOR</button><button type="button" data-action="blackArmorReset">RESET BLACK ARMOR</button></div>
-            <p class="labHint">Close the console to watch particle effects and fly through the exhaust trail. The simulation is held while you configure it.</p>
+            <p class="labHint">Use Pause and Step to inspect particles one tick at a time.</p>
             <div class="labSectionHead labSubhead"><h3>WEAPON SOUND BOARD</h3><span>CLICK TO AUDITION</span></div>
             <div class="labSoundGrid">${Object.keys(WEAPON_AUDIO).map((kind, index) => `<button type="button" data-sound="${kind}"><small>${String(index + 1).padStart(2, '0')}</small><span>${kind.replaceAll('_', ' ').toUpperCase()}</span><b aria-hidden="true">▷</b></button>`).join('')}</div>
             <p class="labHint">Sound previews follow the game's SFX switch. If silent, enable SFX in the pause menu.</p>
           </section>
           <section class="labPage" id="labPage-tuning" role="tabpanel" aria-labelledby="labTab-tuning" hidden>
-            <div class="labSectionHead"><div><span class="labEyebrow">LIVE / VALIDATED / SESSION ISOLATED</span><h3>DEVELOPER TUNING</h3></div><button type="button" data-action="tuningReset" class="labDanger">RESET ALL</button></div>
+            <div class="labSectionHead"><div><span class="labEyebrow">LIVE / VALIDATED / SESSION ISOLATED</span><h3>DEVELOPER TUNING</h3></div><button type="button" data-action="tuningReset" class="labDanger" title="Reset tuning, colors, simulation speed, input, debug and pilot overrides. Keep the build and workspace.">RESET ALL</button></div>
             <label class="labSearch labTuningSearch"><span class="labVisuallyHidden">Search tuning parameters</span><input id="labTuningSearch" type="search" placeholder="SEARCH PARAMETER, SYSTEM OR DESCRIPTION…" autocomplete="off"></label>
             <div class="labPresetManager"><input id="labPresetName" maxlength="48" placeholder="PRESET NAME" aria-label="Tuning preset name"><button type="button" data-action="saveTuning">SAVE</button><select id="labTuningPreset" aria-label="Saved tuning presets"><option value="">SAVED PRESETS</option></select><button type="button" data-action="loadTuning">LOAD</button><button type="button" data-action="deleteTuning" class="labDanger">DELETE</button></div>
             <div id="labTuningCategories" class="labTuningCategories"></div>
@@ -124,30 +128,34 @@ export class TestingGroundsPanel {
             ].map(([id,label,desc]) => `<label class="labToggle"><input type="checkbox" data-setting="${id}"><span class="labSwitch" aria-hidden="true"></span><span><strong>${label}</strong><small>${desc}</small></span></label>`).join('')}</div>
             <div class="labSectionHead labSubhead"><h3>TEST ACTIONS</h3><span>DETERMINISTIC / REVERSIBLE</span></div>
             <div class="labActionGrid"><button type="button" data-action="forceAttack">FORCE ENEMY ATTACKS</button><button type="button" data-action="clearProjectiles">CLEAR PROJECTILES</button><button type="button" data-action="destroyEnemies">DESTROY ALL ENEMIES</button><button type="button" data-action="restore">RESTORE PLAYER</button><button type="button" data-action="bullets">TRIGGER BULLET FAN</button><button type="button" data-action="fx">TRIGGER EXPLOSION</button></div>
-            <p class="labHint">Telemetry in the left rail stays live while flying. Close the console to inspect gizmos, then press F2 to adjust them again.</p>
+            <p class="labHint">These overlays use render-only geometry. Use Combat, Performance and Flight for live metrics.</p>
           </section>
         </div>
       </div>
-      <footer class="labFooter"><p id="labStatus" role="status" aria-live="polite"></p><div><button type="button" id="labExit" class="labDanger">EXIT TEST LAB</button><button type="button" id="labFly" class="labPrimary">CLOSE + FLY <span>F2 / ESC</span></button></div></footer>`;
-    document.body.append(this.dialog);
+      <footer class="labFooter"><button data-tool="undo" title="Undo developer change">↶</button><button data-tool="redo" title="Redo developer change">↷</button>
+        <p id="labStatus" role="status" aria-live="polite"></p>
+        <button id="labExit" class="labDanger">Exit lab</button><button id="labFly" title="Hide workspace · F2">Hide</button></footer>`;
+    this.root.append(this.dialog);
 
     this.badge = document.createElement('button');
     this.badge.id = 'testingGroundsBadge';
     this.badge.className = 'labBadge';
     this.badge.hidden = true;
-    this.badge.innerHTML = '<span class="labLiveDot"></span><strong>TEST LAB</strong><span class="labBadgeGod">GOD MODE</span><kbd>F2</kbd>';
+    this.badge.innerHTML = '<span class="labLiveDot"></span><strong>TEST LAB</strong><span class="labMode"></span><span class="labBadgeGod">GOD MODE</span><kbd>F2</kbd>';
     this.badge.addEventListener('click', () => this.open());
-    document.body.append(this.badge);
+    this.root.append(this.badge);
 
-    this._addEntrances();
     this._buildAugments();
     this._buildUltra();
     this._buildTuning();
+    this.tools = new WorkspaceControls(this);
+    this.refreshLayout();
     this._wire();
-    testing.onChange = () => this.renderState();
+    this.testing.onChange = key => this.renderState(key);
     this.renderState();
-    this._telemetryTimer = setInterval(() => { if (testing.active) this._telemetry(testing.snapshot()); }, 300);
   }
+
+  refreshLayout() { this.tools?.refreshLayout(); }
 
   _addEntrances() {
     this.globeTarget = document.createElement('button');
@@ -190,8 +198,9 @@ export class TestingGroundsPanel {
     this.titleEntry?.classList.toggle('hidden', !this.unlocked);
     this.pauseEntry?.classList.toggle('hidden', !this.unlocked);
     this.globeTarget?.classList.toggle('labUnlocked', this.unlocked);
+    if (this.unlocked) this.prepare();
     if (this.unlocked && !quiet) {
-      this.testing.game.hud.toast('BRIMBY SIGNAL ACCEPTED', 'TESTING GROUNDS + ULTRA / THIS SESSION ONLY', '#27f5da', { duration: 4.2, category: 'instruction' });
+      this.testing.game.hud.toast('BRIMBY SIGNAL ACCEPTED', 'TESTING GROUNDS + ULTRA / THIS SOLO', '#27f5da', { duration: 4.2, category: 'instruction' });
     }
   }
 
@@ -226,17 +235,7 @@ export class TestingGroundsPanel {
       row.dataset.augment = id;
       // All content is from the checked-in augment catalogue, never user HTML.
       row.innerHTML = `<div class="labAugmentIcon" aria-hidden="true">${up.icon.replaceAll('<', '&lt;').replaceAll('>', '&gt;')}</div><div class="labAugmentCopy"><small>${up.category} / ${up.rarity || 'STANDARD'}</small><h4>${up.name}</h4><p>${up.desc}</p><span>${up.stack}</span></div><div class="labRank"><button type="button" data-rank-step="-1" aria-label="Remove one ${up.name} stack">−</button><label><span class="labVisuallyHidden">${up.name} rank</span><input type="number" min="0" max="50" step="1" value="0" data-rank-input="${id}" inputmode="numeric"></label><button type="button" data-rank-step="1" aria-label="Add one ${up.name} stack">+</button><small>STACKS</small></div>`;
-      row.addEventListener('click', event => {
-        const step = event.target.closest('[data-rank-step]');
-        if (!step) return;
-        const rank = (this.testing.snapshot().ranks?.[id] || 0) + Number(step.dataset.rankStep);
-        this.run(() => this.testing.setAugmentRank(id, rank), `${up.name} / RANK ${Math.max(0, Math.min(50, rank))}`);
-      });
-      row.querySelector('input').addEventListener('change', event => {
-        const rank = Number(event.target.value);
-        this.run(() => this.testing.setAugmentRank(id, rank), `${up.name} / RANK ${Math.max(0, Math.min(50, Math.floor(rank)))}`);
-        event.target.value = this.testing.snapshot().ranks?.[id] || 0;
-      });
+      row.querySelector('.labRank small').innerHTML = '<button data-toggle-rank title="Enable or disable this effect">ON</button>';
       this.augmentRows.set(id, row);
       list.append(row);
     }
@@ -256,11 +255,8 @@ export class TestingGroundsPanel {
       const grid = details.querySelector('.labTuningGrid');
       for (const item of TUNING_SCHEMA.filter(entry => entry.category === category)) {
         if (item.key === ULTRA_TUNING_KEYS.showRadius || item.key === ULTRA_TUNING_KEYS.reducedFlashing) continue;
-        const row = document.createElement('div');
-        row.className = 'labTuningRow'; row.dataset.tuningRow = item.key;
+        const row = tuningRow(item,true);
         row.dataset.search = `${item.label} ${item.description} ${label}`.toLowerCase();
-        row.title = item.description;
-        row.innerHTML = `<div class="labTuningCopy"><strong>${item.label}</strong><small>${item.description}</small></div><input type="range" min="${item.min}" max="${item.max}" step="${item.step}" value="${item.default}" data-tuning-range="${item.key}" aria-label="${item.label}"><label><input type="number" min="${item.min}" max="${item.max}" step="${item.step}" value="${item.default}" data-tuning-number="${item.key}" aria-label="${item.label} numeric value"><span>${item.unit}</span></label><button type="button" data-reset-tuning="${item.key}" aria-label="Reset ${item.label}" title="Reset to ${item.default}">↺</button>`;
         grid.append(row); this.tuningRows.set(item.key, row);
       }
       (ultraCategory ? this.dialog.querySelector('#labUltraTuning') : host).append(details);
@@ -274,7 +270,7 @@ export class TestingGroundsPanel {
     tab.dataset.tab = 'ultra'; tab.setAttribute('role', 'tab');
     tab.setAttribute('aria-controls', 'labPage-ultra'); tab.setAttribute('aria-selected', 'false');
     tab.innerHTML = '<small>07</small><strong>ULTRA</strong><span>Black Armor + God Haki</span>';
-    this.dialog.querySelector('.labReadout').before(tab);
+    this.dialog.querySelector('.labNav').append(tab);
     const page = document.createElement('section');
     page.className = 'labPage'; page.id = 'labPage-ultra'; page.hidden = true;
     page.setAttribute('role', 'tabpanel'); page.setAttribute('aria-labelledby', 'labTab-ultra');
@@ -291,17 +287,17 @@ export class TestingGroundsPanel {
   }
 
   _wire() {
-    const $ = selector => this.dialog.querySelector(selector);
-    $('#labClose').addEventListener('click', () => this.close());
+    const $ = selector => this.root.querySelector(selector);
     $('#labFly').addEventListener('click', () => this.close());
-    $('#labExit').addEventListener('click', () => this.run(() => this.testing.exit()));
-    $('#labCollapse').addEventListener('click', () => {
-      const collapsed = this.dialog.classList.toggle('labCollapsed');
-      $('#labCollapse').textContent = collapsed ? '□' : '—';
-      $('#labCollapse').setAttribute('aria-label', collapsed ? 'Expand console' : 'Collapse console');
-    });
-    this.dialog.addEventListener('cancel', event => { event.preventDefault(); this.close(); });
-    this.dialog.addEventListener('click', event => {
+    $('#labExit').addEventListener('click', () => this.testing.exit());
+    this.root.addEventListener('click', event => {
+      const row = event.target.closest('[data-augment]');
+      if (row) {
+        const step = event.target.closest('[data-rank-step]');
+        const id = row.dataset.augment;
+        if (step) this.testing.setAugmentRank(id,Number(row.querySelector('input').value) + Number(step.dataset.rankStep));
+        if (event.target.closest('[data-toggle-rank]')) this.testing.experiments.toggle(id);
+      }
       const tab = event.target.closest('[data-tab]');
       if (tab) this.selectTab(tab.dataset.tab);
       const ship = event.target.closest('[data-lab-ship]');
@@ -317,32 +313,26 @@ export class TestingGroundsPanel {
       const resetTuning = event.target.closest('[data-reset-tuning]')?.dataset.resetTuning;
       if (resetTuning) this.run(() => this.testing.setTuning(resetTuning, TUNING_SCHEMA.find(item => item.key === resetTuning).default), `${resetTuning} RESET.`);
     });
-    this.dialog.querySelectorAll('[data-setting]').forEach(input => {
-      input.addEventListener('change', () => this.run(() => this.testing.setSetting(input.dataset.setting, input.checked)));
-    });
-    this.dialog.addEventListener('change', event => {
+    this.root.addEventListener('change', event => {
       const input = event.target;
+      if (input.dataset.rankInput) {
+        this.testing.setAugmentRank(input.dataset.rankInput, Number(input.value));
+        input.value = this.testing.game.upgrades.rank(input.dataset.rankInput);
+      }
       if (input.matches('[data-ultra-setting]') && this.testing.game.ultraUltimate.authorized)
         this.run(() => this.testing.setTuning(input.dataset.ultraSetting, Number(input.checked)));
-      if (input.matches('[data-tuning-range],[data-tuning-number]')) this.renderState();
     });
-    $('#labTimeScale').addEventListener('change', event => this.run(() => this.testing.setSetting('timeScale', Number(event.target.value))));
-    $('#labBloom').addEventListener('input', event => this.run(() => this.testing.setBloom(Number(event.target.value))));
+    $('#labBloom').addEventListener('input', event => this.testing.setBloom(Number(event.target.value)));
     $('#labAugmentSearch').addEventListener('input', event => { this.search = event.target.value.toLowerCase().trim(); this._filterAugments(); });
     $('#labAugmentRarity').addEventListener('change', event => { this.rarity = event.target.value; this._filterAugments(); });
     $('#labAugmentCategory').addEventListener('change', event => { this.category = event.target.value; this._filterAugments(); });
     $('#labTuningSearch').addEventListener('input', event => this._filterTuning(event.target.value));
-    this.dialog.addEventListener('input', event => {
-      const input = event.target;
-      const key = input.dataset.tuningRange || input.dataset.tuningNumber;
-      if (key) this.testing.setTuning(key, Number(input.value));
-    });
-    this._wireWindowDrag();
+  }
 
-    // Capture before gameplay's global keys: typing a name must never fly,
-    // fire, roll, pause, or pick a card underneath the native dialog.
+  _wireAccess() {
+    const $ = selector => this.root.querySelector(selector);
     this._keyDown = event => {
-      if (document.querySelector('#controllerSettings[open],#controllerKeyboard[open],#pilotIdentityDialog[open]')) return;
+      if (document.querySelector('dialog:modal')) return;
       const editing = event.target?.matches?.('input,select,textarea,[contenteditable="true"]') ?? false;
       if (this.secretArmed && !editing && !event.metaKey && !event.ctrlKey && !event.altKey && event.key?.length === 1) {
         this.secretBuffer = `${this.secretBuffer}${event.key.toLowerCase()}`.slice(-6);
@@ -351,63 +341,26 @@ export class TestingGroundsPanel {
           this.testing.game.audio.play('brimby_signal');
           this.testing.game.ultraUltimate.unlockFromBrimbySignal();
           this._flashBrimbySignal();
-          this._buildUltra();
-          this._buildTuning(true);
+          if (this.tools) {
+            this._buildUltra();
+            this._buildTuning(true);
+            this.refreshLayout();
+          }
           this.testing.game.hud._updateUltraArmor();
           this._setUnlocked(true);
         }
       }
-      const shortcut = this.unlocked && (event.code === 'F2' || (event.code === 'Backquote' && !editing));
-      if (shortcut || (this.dialog.open && event.code === 'Escape')) {
+      this.tools?.shortcut(event);
+      if (!this.dialog.open || !event.target.closest?.('.labNav')) return;
+      if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(event.key)) {
         event.preventDefault(); event.stopImmediatePropagation();
-        if (!event.repeat) this.dialog.open ? this.close() : this.open();
-        return;
-      }
-      if (this.dialog.open) {
-        // Native input editing and focus navigation keep their default action.
-        // Handle tab-list arrows here, before blocking gameplay's listeners.
-        if (event.target?.closest?.('.labNav')) {
-          if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {
-            event.preventDefault();
-            const tabs = [...this.dialog.querySelectorAll('[data-tab]')].map(tab => tab.dataset.tab);
-            const index = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
-              : (tabs.indexOf(this.activeTab) + (['ArrowRight', 'ArrowDown'].includes(event.key) ? 1 : -1) + tabs.length) % tabs.length;
-            this.selectTab(tabs[index]); $(`#labTab-${tabs[index]}`).focus();
-          }
-        }
-        if (!editing && event.ctrlKey && event.key.toLowerCase() === 'k') {
-          event.preventDefault(); this.selectTab('tuning'); $('#labTuningSearch').focus();
-        }
-        event.stopImmediatePropagation();
+        const tabs = [...this.dialog.querySelectorAll('[data-tab]:not([hidden])')].map(tab => tab.dataset.tab);
+        const index = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
+          : (tabs.indexOf(this.activeTab) + (['ArrowRight','ArrowDown'].includes(event.key) ? 1 : -1) + tabs.length) % tabs.length;
+        this.selectTab(tabs[index]); $(`#labTab-${tabs[index]}`).focus();
       }
     };
-    this._keyUp = event => { if (document.querySelector('#controllerSettings[open],#controllerKeyboard[open],#pilotIdentityDialog[open]')) return; if (this.dialog.open || (this.unlocked && (event.code === 'F2' || event.code === 'Backquote'))) event.stopImmediatePropagation(); };
     window.addEventListener('keydown', this._keyDown, true);
-    window.addEventListener('keyup', this._keyUp, true);
-  }
-
-  _wireWindowDrag() {
-    const header = this.dialog.querySelector('.labHeader');
-    let drag = null;
-    header.addEventListener('pointerdown', event => {
-      if (event.button !== 0 || event.target.closest('button,input,select')) return;
-      const rect = this.dialog.getBoundingClientRect();
-      drag = { x: event.clientX - rect.left, y: event.clientY - rect.top };
-      this.dialog.style.margin = '0'; this.dialog.style.left = `${rect.left}px`; this.dialog.style.top = `${rect.top}px`;
-      header.setPointerCapture(event.pointerId); this.dialog.classList.add('labDragging');
-    });
-    header.addEventListener('pointermove', event => {
-      if (!drag) return;
-      const width = this.dialog.offsetWidth, height = this.dialog.offsetHeight;
-      this.dialog.style.left = `${Math.max(0, Math.min(innerWidth - width, event.clientX - drag.x))}px`;
-      this.dialog.style.top = `${Math.max(0, Math.min(innerHeight - Math.min(height, 80), event.clientY - drag.y))}px`;
-    });
-    const end = () => { drag = null; this.dialog.classList.remove('labDragging'); };
-    header.addEventListener('pointerup', end); header.addEventListener('pointercancel', end);
-    header.addEventListener('dblclick', event => {
-      if (event.target.closest('button')) return;
-      this.dialog.style.removeProperty('left'); this.dialog.style.removeProperty('top'); this.dialog.style.removeProperty('margin');
-    });
   }
 
   _filterTuning(value = '') {
@@ -415,7 +368,7 @@ export class TestingGroundsPanel {
     for (const row of this.tuningRows.values()) {
       if (row.closest('#labTuningCategories')) row.hidden = search && !row.dataset.search.includes(search);
     }
-    this.dialog.querySelectorAll('#labTuningCategories [data-tuning-category]').forEach(category => {
+    this.root.querySelectorAll('#labTuningCategories [data-tuning-category]').forEach(category => {
       const any = [...category.querySelectorAll('[data-tuning-row]')].some(row => !row.hidden);
       category.hidden = !any;
       if (search && any) category.open = true;
@@ -423,10 +376,11 @@ export class TestingGroundsPanel {
   }
 
   _action(action) {
-    const value = id => this.dialog.querySelector(`#${id}`).value;
+    const value = id => this.root.querySelector(`#${id}`).value;
     const t = this.testing;
+    if (t.session) return;
     const actions = {
-      ultraActivate: [() => t.game.ultraUltimate?.authorized && t.game.ultraUltimate.activate(), 'ULTRA-ULTIMATE ACTIVE. CLOSE THE CONSOLE TO FLY.'],
+      ultraActivate: [() => t.game.ultraUltimate?.authorized && t.game.ultraUltimate.activate(), 'ULTRA-ULTIMATE ACTIVE.'],
       ultraCancel: [() => t.game.ultraUltimate?.authorized && t.game.ultraUltimate.cancel({ cooldown: true }), 'ULTRA-ULTIMATE ENDED. COOLDOWN STARTED.'],
       ultraReset: [() => t.game.ultraUltimate?.authorized && t.game.ultraUltimate.resetCooldown(), 'ULTRA-ULTIMATE COOLDOWN RESET.'],
       identity: [() => t.game.pilotIdentity?.open(), 'TEST IDENTITY / NEVER SAVED.'],
@@ -434,39 +388,38 @@ export class TestingGroundsPanel {
       defeat: [() => t.previewEnding(false), 'DEATH PREVIEW / NO PROGRESS SAVED.'],
       restore: [() => t.restorePlayer(), 'HULL, SHIELD AND BOOST RESTORED.'],
       damage: [() => t.damagePlayer(40), 'APPLIED 40 TEST DAMAGE.'],
-      shield: [() => t.breakShield(), 'SHIELD BROKEN. CLOSE THE CONSOLE TO TEST RECOVERY.'],
+      shield: [() => t.breakShield(), 'SHIELD BROKEN.'],
       dodge: [() => t.triggerDodge(), 'PERFECT-DODGE EFFECTS TRIGGERED.'],
       xp: [() => t.setXPLevel(Number(value('labXPLevel'))), `PLAYER LEVEL ${value('labXPLevel')} APPLIED.`],
-      scene: [() => t.loadScene(value('labScene')), 'SCENE LOADED. CLOSE THE CONSOLE TO FLY.'],
+      scene: [() => t.loadScene(value('labScene')), 'SCENE LOADED.'],
       intro: [() => {
         const id = value('labScene');
         if (!['tower1', 'tower2', 'tower3', 'inhibitor', 'boss'].includes(id)) return false;
         t.loadScene(id, { introOnly: true });
-        this.close();
       }, 'HOSTILE SIGNAL ACQUIRED.'],
       phase: [() => t.setBossPhase(Number(value('labBossPhase'))), `ADMIRAL PHASE ${value('labBossPhase')} READY.`],
       enemy: [() => t.spawnEnemy(value('labEnemyType'), Number(value('labEnemyCount'))), 'ENEMY SHIPS DEPLOYED.'],
       dummies: [() => t.spawnDummies(), 'TARGET DUMMIES READY. WATCH DAMAGE + DPS IN THE READOUT.'],
-      bullets: [() => t.spawnBulletPattern(), 'HOSTILE FAN READY. CLOSE THE CONSOLE TO DODGE.'],
+      bullets: [() => t.spawnBulletPattern(), 'HOSTILE FAN READY.'],
       scrap: [() => t.spawnScrap(), 'SCRAP CACHE DROPPED.'],
       testWallet: [() => t.creditTestScrap(), '5,000 TEST SCRAP ADDED. NEVER BANKED.'],
       clear: [() => t.clearArena(), 'RANGE CLEARED. YOUR BUILD IS KEPT.'],
       clearProjectiles: [() => t.clearProjectiles(), 'ALL PROJECTILES CLEARED.'],
       destroyEnemies: [() => t.destroyEnemies(), 'ALL ACTIVE ENEMIES DESTROYED.'],
-      forceAttack: [() => t.forceEnemyAttack(), 'ENEMY ATTACK TIMERS RELEASED. CLOSE THE CONSOLE TO OBSERVE.'],
+      forceAttack: [() => t.forceEnemyAttack(), 'ENEMY ATTACK TIMERS RELEASED.'],
       heat: [() => t.setHeat(Number(value('labHeat'))), `RIFT HEAT SET TO ${value('labHeat')}.`],
       bloomReset: [() => t.setBloom(null), 'BLOOM FOLLOWS THE SCENE AGAIN.'],
-      fx: [() => t.burstFX(), 'VOXEL BURST READY. CLOSE THE CONSOLE TO WATCH.'],
-      blackArmor: [() => t.activateBlackArmor(), 'BLACK ARMOR ACTIVE. CLOSE THE CONSOLE TO FLY.'],
+      fx: [() => t.burstFX(), 'VOXEL BURST READY.'],
+      blackArmor: [() => t.activateBlackArmor(), 'BLACK ARMOR ACTIVE.'],
       blackArmorReset: [() => t.resetBlackArmor(), 'BLACK ARMOR AND COOLDOWN RESET.'],
-      tuningReset: [() => t.resetTuning(), 'ALL LIVE TUNING RESET TO AUTHORED BASELINES.'],
+      tuningReset: [() => t.resetSettings(), 'Tuning and overrides reset · Build kept'],
       saveTuning: [() => t.saveTuningPreset(value('labPresetName')), 'TUNING PRESET SAVED EXPLICITLY.'],
       loadTuning: [() => t.loadTuningPreset(value('labTuningPreset')), 'TUNING PRESET LOADED.'],
       deleteTuning: [() => t.deleteTuningPreset(value('labTuningPreset')), 'TUNING PRESET DELETED.'],
-      exportTuning: [() => { const text = t.exportTuning(); this.dialog.querySelector('#labTuningTransfer').value = text; this._downloadText(text, 'rift-pirates-tuning.json'); }, 'TUNING JSON EXPORTED.'],
-      importTuning: [() => t.importTuning(this.dialog.querySelector('#labTuningTransfer').value), 'TUNING JSON IMPORTED AND APPLIED LIVE.'],
-      reviewTuning: [() => { this.dialog.querySelector('#labTuningTransfer').value = t.productionReview(); }, 'DEFAULTS REVIEW GENERATED. NORMAL GAME CONFIGURATION IS UNCHANGED.'],
-      copyTuning: [() => { const area = this.dialog.querySelector('#labTuningTransfer'); area.select(); navigator.clipboard?.writeText(area.value); }, 'CONFIGURATION TEXT COPIED.'],
+      exportTuning: [() => { const text = t.exportTuning(); this.root.querySelector('#labTuningTransfer').value = text; this._downloadText(text, 'rift-pirates-tuning.json'); }, 'TUNING JSON EXPORTED.'],
+      importTuning: [() => t.importTuning(this.root.querySelector('#labTuningTransfer').value), 'TUNING JSON IMPORTED AND APPLIED LIVE.'],
+      reviewTuning: [() => { this.root.querySelector('#labTuningTransfer').value = t.productionReview(); }, 'DEFAULTS REVIEW GENERATED. NORMAL GAME CONFIGURATION IS UNCHANGED.'],
+      copyTuning: [() => { const area = this.root.querySelector('#labTuningTransfer'); area.select(); navigator.clipboard?.writeText(area.value); }, 'CONFIGURATION TEXT COPIED.'],
     };
     if (actions[action]) this.run(...actions[action]);
   }
@@ -477,44 +430,49 @@ export class TestingGroundsPanel {
     setTimeout(() => URL.revokeObjectURL(url), 0);
   }
 
+  status(message) {
+    this.lastMessage = message;
+    this.root.querySelector('#labStatus').textContent = message;
+  }
+
   run(action, message) {
     try {
       const result = action();
-      this.lastMessage = result === false ? 'That action is unavailable here. Try the open test range.'
-        : message || 'OVERRIDE UPDATED.';
+      this.status(result === false ? 'Action unavailable here.' : message || 'Updated');
     } catch (error) {
-      this.lastMessage = `ACTION FAILED / ${error.message}`;
+      this.status('Action failed · '+error.message);
     }
     this.renderState();
   }
 
   open() {
     if (!this.unlocked) return false;
-    this.testing.game?.hangar?.close();
-    if (!this.testing.active) this.testing.enter();
-    Input.reset();
+    this.testing.game.hangar?.close();
+    this.testing.clean = this.windows.hidden = this.windows.clickThrough = false;
+    if (!this.testing.developer) this.testing.enter();
     this.testing.setPanelOpen(true);
-    this.renderState();
     return true;
   }
 
   close() {
-    Input.reset();
+    this.tools.releaseFocus();
     this.testing.setPanelOpen(false);
-    this.renderState();
-    this.badge.focus({ preventScroll: true });
   }
 
   selectTab(id) {
-    if (!this.dialog.querySelector(`[data-tab="${id}"]`)) return;
-    this.activeTab = id;
+    if (!this.dialog.querySelector(`[data-tab="${id}"]:not([hidden])`)) return;
+    this.activeTab = this.windows.state.tab = id;
     this.dialog.querySelectorAll('[data-tab]').forEach(tab => {
       const selected = tab.dataset.tab === id;
       tab.setAttribute('aria-selected', String(selected));
       tab.tabIndex = selected ? 0 : -1;
       if (selected && this.dialog.open) tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     });
-    this.dialog.querySelectorAll('.labPage').forEach(page => { page.hidden = page.id !== `labPage-${id}`; });
+    this.dialog.querySelectorAll('.labPage').forEach(page => { page.hidden = page.id !== 'labPage-'+id; });
+    this.dialog.querySelector('.labPages').scrollTop = 0;
+    this.dialog.querySelector('#labSection').value = id;
+    this.windows.saveSoon();
+    this.tools?.sample();
   }
 
   _filterAugments() {
@@ -527,19 +485,12 @@ export class TestingGroundsPanel {
       row.hidden = !matches;
       if (matches) visible++;
     }
-    this.dialog.querySelector('#labNoAugments').hidden = visible > 0;
+    this.root.querySelector('#labNoAugments').hidden = visible > 0;
   }
 
-  _telemetry(state) {
-    const bolts = state.projectiles;
-    const projectileCount = bolts && typeof bolts === 'object' ? Number(bolts.player || 0) + Number(bolts.enemy || 0) : bolts;
-    const values = { hull: `${fmt(state.hp)} / ${fmt(state.maxHp)}`, shield: `${fmt(state.shield)} / ${fmt(state.maxShield)}`,
-      projectiles: fmt(projectileCount), enemies: fmt(state.enemies), damage: fmt(state.dummyDamage), dps: fmt(state.dps) };
-    for (const [key, value] of Object.entries(values)) this.dialog.querySelector(`[data-readout="${key}"]`).textContent = value;
-    this.badge.querySelector('.labBadgeGod').textContent = state.settings?.godMode ? 'GOD MODE ON' : 'DAMAGE ON';
-    this.badge.classList.toggle('labDamageOn', !state.settings?.godMode);
+  ultra() {
     const ultra = this.testing.game.ultraUltimate;
-    const ultraStatus = this.dialog.querySelector('#labUltraStatus');
+    const ultraStatus = this.root.querySelector('#labUltraStatus');
     if (ultraStatus && ultra?.authorized) {
       const values = ultra.tuning();
       const radius = ultra.radius ?? values.fieldRadius;
@@ -547,29 +498,60 @@ export class TestingGroundsPanel {
       const status = ultra.active ? `ACTIVE ${Math.floor(ultra.elapsed || 0)}S / PRESS 2 TO END`
         : ultra.cooldown > 0 ? `RECHARGING / ${ultra.cooldown.toFixed(1)}S` : 'READY / PRESS 2';
       ultraStatus.textContent = `${status} · RANGE ${Number(radius || 0).toFixed(1)} · ${fmt(dps)} AREA DPS`;
-      const activate = this.dialog.querySelector('[data-action="ultraActivate"]');
+      const activate = this.root.querySelector('[data-action="ultraActivate"]');
       activate.disabled = !!ultra.active || ultra.cooldown > 0;
       activate.textContent = ultra.active ? 'ACTIVE' : ultra.cooldown > 0 ? 'RECHARGING' : 'ACTIVATE';
-      this.dialog.querySelector('[data-action="ultraCancel"]').disabled = !ultra.active;
+      this.root.querySelector('[data-action="ultraCancel"]').disabled = !ultra.active;
     }
   }
 
-  renderState() {
-    const t = this.testing;
+  renderState(key = '') {
+    const t = this.testing, w = this.windows;
+    if (key.startsWith('tuning:')) {
+      this.tools.renderValue(key.slice(7));
+      this.root.querySelector('[data-tool=undo]').disabled = !t.experiments.undo.length;
+      this.root.querySelector('[data-tool=redo]').disabled = !t.experiments.redo.length;
+      return;
+    }
+    if (key === 'camera') return this.tools.camera();
+    if (key === 'bloom' || key === 'colors') {
+      this.root.querySelector('[data-tool=undo]').disabled = !t.experiments.undo.length;
+      this.root.querySelector('[data-tool=redo]').disabled = !t.experiments.redo.length;
+      if (key === 'colors') return this.tools.colors();
+      this.root.querySelector('#labBloomValue').textContent = t.settings.bloom == null ? 'SCENE DEFAULT' : t.settings.bloom.toFixed(2)+'× GLOW';
+      return;
+    }
+    if (key === 'selection' || key === 'resource' || key === 'step') return this.tools.sample();
+    if (key === 'setting:timeScale') return this.tools.speed();
+    if (key === 'visibility' && t.game.running && !t.game._terminalOutcome) {
+      w.state.visible = t.panelOpen;
+      w.saveSoon();
+    }
+    if (!t.developer) {
+      w.hidden = w.clickThrough = false;
+      this.tools.rebinding = null;
+      this.tools.releaseFocus();
+      this.status('Isolated test run · No progress saved');
+    }
+    if (!key || key === 'visibility') {
+      this.tools.monitor(t.developer);
+      w.sync();
+      this.tools.tabs();
+      this.root.classList.toggle('labOnline',!!t.session);
+      if (t.session) this.status('Shared match · Local tools only');
+    }
+    this.tools.sync();
+    if (this.wasOnline !== !!t.session) {
+      this.wasOnline = !!t.session;
+      this.tools.sessionControls();
+    }
+    if (!t.developer) return;
+    this.badge.querySelector('.labBadgeGod').textContent = t.session ? 'ONLINE' : t.settings.godMode ? 'GOD MODE' : 'DAMAGE ON';
+    if (key && !['build','visibility','setting:advanced'].includes(key)) return;
     const state = t.snapshot();
-    const open = t.active && t.panelOpen;
-    this.badge.hidden = !t.active || open;
-    if (open && !this.dialog.open) {
-      this.dialog.showModal();
-      this.dialog.querySelector(`#labTab-${this.activeTab}`).focus({ preventScroll: true });
-    } else if (!open && this.dialog.open) this.dialog.close();
-    this.selectTab(this.activeTab);
-    this._telemetry(state);
-    this.dialog.querySelector('#labStatus').textContent = this.lastMessage;
-    this.dialog.querySelectorAll('[data-setting]').forEach(input => { input.checked = !!state.settings?.[input.dataset.setting]; });
-    this.dialog.querySelectorAll('[data-ultra-setting]').forEach(input => { input.checked = !!state.tuning?.[input.dataset.ultraSetting]; });
-    this.dialog.querySelector('#labTimeScale').value = String(state.settings?.timeScale ?? 1);
-    this.dialog.querySelectorAll('[data-lab-ship]').forEach(button => {
+    this.ultra();
+    this.root.querySelectorAll('[data-ultra-setting]').forEach(input => { input.checked = !!state.tuning?.[input.dataset.ultraSetting]; });
+    this.root.querySelectorAll('[data-lab-ship]').forEach(button => {
       button.setAttribute('aria-pressed', String(button.dataset.labShip === state.shipId));
       const image = button.querySelector('img');
       const thumbnail = t.game?.hangar?.thumbnails?.get(button.dataset.labShip);
@@ -577,28 +559,29 @@ export class TestingGroundsPanel {
     });
     let total = 0;
     for (const [id, row] of this.augmentRows) {
-      const rank = state.ranks?.[id] || 0;
+      const disabled = t.experiments.disabled[id];
+      const rank = state.ranks?.[id] || disabled || 0;
+      const toggle = row.querySelector('[data-toggle-rank]');
+      toggle.disabled = !rank;
+      toggle.textContent = disabled ? 'OFF' : 'ON';
       const input = row.querySelector('input');
       if (document.activeElement !== input) input.value = rank;
-      row.classList.toggle('labAugmentOwned', rank > 0);
+      row.classList.toggle('labAugmentOwned', rank > 0 && !disabled);
       row.querySelector('[data-rank-step="-1"]').disabled = rank <= 0;
       row.querySelector('[data-rank-step="1"]').disabled = rank >= 50;
-      total += rank;
+      if (!disabled) total += rank;
     }
-    this.dialog.querySelector('#labBuildCount').textContent = `${total} STACK${total === 1 ? '' : 'S'}`;
-    this.dialog.querySelector('#labSceneLabel').textContent = SCENES.find(([id]) => id === state.sceneId)?.[1] || 'TEST RANGE';
-    if (document.activeElement !== this.dialog.querySelector('#labScene')) this.dialog.querySelector('#labScene').value = state.sceneId || 'sandbox';
+    this.root.querySelector('#labBuildCount').textContent = `${total} STACK${total === 1 ? '' : 'S'}`;
+    this.root.querySelector('#labXPLevel').value = state.level;
+    this.root.querySelector('#labSceneLabel').textContent = SCENES.find(([id]) => id === state.sceneId)?.[1] || 'TEST RANGE';
+    if (document.activeElement !== this.root.querySelector('#labScene')) this.root.querySelector('#labScene').value = state.sceneId || 'sandbox';
     const bloom = state.settings?.bloom;
-    this.dialog.querySelector('#labBloomValue').textContent = bloom == null ? 'SCENE DEFAULT' : `${Number(bloom).toFixed(2)}× GLOW`;
-    if (bloom != null && document.activeElement !== this.dialog.querySelector('#labBloom')) this.dialog.querySelector('#labBloom').value = bloom;
-    for (const item of TUNING_SCHEMA) {
-      const current = state.tuning?.[item.key] ?? item.default;
-      const row = this.tuningRows.get(item.key);
-      if (!row) continue;
-      for (const input of row.querySelectorAll('input')) if (document.activeElement !== input) input.value = current;
-      row.classList.toggle('labTuningChanged', current !== item.default);
-    }
-    const presets = this.dialog.querySelector('#labTuningPreset');
+    this.root.querySelector('#labBloomValue').textContent = bloom == null ? 'SCENE DEFAULT' : `${Number(bloom).toFixed(2)}× GLOW`;
+    if (bloom != null && document.activeElement !== this.root.querySelector('#labBloom')) this.root.querySelector('#labBloom').value = bloom;
+    for (const k of this.tools.rows.keys()) this.tools.renderValue(k);
+    this.tools.sample();
+    this.tools.refreshSaves();
+    const presets = this.root.querySelector('#labTuningPreset');
     const selected = presets.value;
     const names = state.presets || [];
     if ([...presets.options].slice(1).map(option => option.value).join('\n') !== names.join('\n')) {

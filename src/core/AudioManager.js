@@ -625,6 +625,12 @@ export class AudioManagerImpl {
     if (this.sfxGain) this.sfxGain.gain.value = Save.data.sfx ? volumeToGain(this.sfxVol) : 0;
   }
 
+  setLabMute(muted) {
+    if (!this.mixBus || this._labMute === muted) return;
+    this._labMute = muted;
+    this.mixBus.gain.setTargetAtTime(muted ? 0 : 1, this.ctx.currentTime, .012);
+  }
+
   setMusicPaused(reason, paused) {
     if (this._pauseReasons.has(reason) === Boolean(paused)) return;
     if (paused) this._pauseReasons.add(reason);

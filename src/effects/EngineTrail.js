@@ -124,7 +124,7 @@ export class EngineTrail {
         const sizeMin = THREE.MathUtils.lerp(profile.normal.sizeMin, profile.boost.sizeMin, mix);
         const sizeMax = THREE.MathUtils.lerp(profile.normal.sizeMax, profile.boost.sizeMax, mix);
         Object.assign(p, {
-          age: 0, life: lifeMin + Math.random() * (lifeMax - lifeMin),
+          age: 0, life: (lifeMin + Math.random() * (lifeMax - lifeMin)) * (this.testing?.getTuning('trailLength') ?? 1),
           x: this._position.x + Math.cos(phase) * .075,
           y: this._position.y + Math.sin(phase) * .075,
           z: this._position.z + .08,
@@ -169,7 +169,7 @@ export class EngineTrail {
       const fade = Math.pow(1 - age, .7) * nearFade;
       const size = p.size * (.35 + .65 * (1 - age)) * nearFade;
       d.rotation.set(p.phase + p.age * .6, p.phase * .7 + p.age * .4, p.phase + p.age * .9);
-      d.scale.setScalar(size);
+      d.scale.setScalar(size * (this.testing?.getTuning('trailWidth') ?? 1));
       d.updateMatrix();
       this.core.setMatrixAt(i, d.matrix);
       d.scale.multiplyScalar(2.15);
@@ -185,6 +185,10 @@ export class EngineTrail {
       else if (age < .55) boost.lerpColors(BOOST_GOLD, BOOST_ORANGE, (age - .18) / .37);
       else boost.lerpColors(BOOST_ORANGE, BOOST_RED, (age - .55) / .45);
       normal.lerp(boost, p.boostMix);
+      if (this.testing?.active) {
+        if (this.testing.colors.trail) normal.set(this.testing.colors.trail);
+        normal.multiplyScalar(this.testing.getTuning('thrusters'));
+      }
       const brake = this._brakeColor.lerpColors(BRAKE_HOT, BRAKE_PINK, Math.min(1, age * 1.5));
       normal.lerp(brake, this.brakeMix);
       const shimmer = .85 + .15 * Math.sin(this.time * 7 + p.phase);

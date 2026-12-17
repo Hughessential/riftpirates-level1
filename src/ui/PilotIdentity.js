@@ -64,7 +64,7 @@ export class PilotIdentity {
     if (this.dialog.open) return;
     this.pendingLaunch = onConfirm || null;
     this.returnFocus = document.activeElement;
-    this.ownedPause = this.game.running && !this.game.paused && !this.game.testing?.panelOpen;
+    this.ownedPause = this.game.running && !this.game.paused;
     if (this.ownedPause) this.game.togglePause();
     this.inputWasEnabled = Input.enabled;
     Input.enabled = false;
@@ -118,7 +118,7 @@ export class PilotIdentity {
     this.dialog.close();
     this.pendingLaunch = null;
     if (this.ownedPause && this.game.running && this.game.paused) this.game.togglePause();
-    else Input.enabled = Boolean(this.inputWasEnabled && this.game.running && !this.game.paused && !this.game.testing?.panelOpen);
+    else Input.enabled = Boolean(this.inputWasEnabled && this.game.running && !this.game.paused);
     this.ownedPause = false;
     Input.reset();
     Input.blockMenuCarryover();

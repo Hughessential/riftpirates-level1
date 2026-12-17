@@ -182,7 +182,8 @@ try {
   await page.click('#optionsDialog [data-options-close]');
   assert.equal(await page.$eval('#optionsDialog', el => el.open), false, 'Close button dismisses Options');
 
-  // Production title: no visible lab entry and no raw shortcut backdoor.
+  // Ordinary runs have neither a visible entrance nor an editor refresh loop.
+  assert.equal(await page.evaluate(() => !!RIFT.testingPanel.tools || !!document.querySelector('[data-tuning-row]')),false);
   const productionLab = await page.evaluate(() => ({
     unlocked: RIFT.testingPanel.unlocked,
     titleHidden: document.getElementById('testingGroundsBtn').classList.contains('hidden'),
@@ -193,7 +194,7 @@ try {
   }));
   assert.deepEqual(productionLab, {
     unlocked: false, titleHidden: true, pauseHidden: true, titleDisplay: 'none', pauseDisplay: 'none',
-    globeLabel: 'Mysterious rift globe',
+    globeLabel: 'Mysterious rift skull',
   });
   await page.keyboard.press('F2');
   await page.keyboard.press('Backquote');
@@ -221,7 +222,7 @@ try {
     pauseHidden: document.getElementById('testingGroundsPauseBtn').classList.contains('hidden'),
     save: localStorage.getItem('riftpirates-level1-v1'),
   })), { unlocked: true, titleHidden: false, pauseHidden: false, save: saveBeforeUnlock },
-  'Hidden globe + case-insensitive passphrase unlocks only the current session');
+  'Hidden skull + case-insensitive passphrase unlocks only the current session');
 
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 120000 });
   await ready(page);

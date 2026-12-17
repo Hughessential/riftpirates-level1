@@ -169,7 +169,7 @@ export class UltraUltimate {
     const g = this.game;
     return globalThis.document?.hidden || !g.running || g.paused || this.player.frozen || g._terminalOutcome
       || !this.player.alive || g.director?.inUpgrade || g.upgradeScreen?.open
-      || g.upgradeScreen?.closing || (g.testing?.active && g.testing.panelOpen)
+      || g.upgradeScreen?.closing || (g.testing?.simulationPaused && !g.testing.stepping)
       || (g.testing?.active && g.testing.settings.timeScale === 0);
   }
 
@@ -180,7 +180,7 @@ export class UltraUltimate {
       this.reset();
       return;
     }
-    const paused = Boolean(this.presentationPaused);
+    const paused = Boolean(this.presentationPaused || this.game.testing?.audioPaused);
     // Before a frame advances, the previous visual timestamp is intentionally
     // stale. Only stop paused audio there; do not seek a playing source backward.
     if (!pauseOnly || paused) Audio2.syncUltra(this.presentationTime, paused, this.tuning().soundVolume);

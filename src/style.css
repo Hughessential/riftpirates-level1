@@ -26,10 +26,19 @@ button,input,select,textarea{font-family:inherit}
   width:calc(100% / var(--ui-user-scale));height:calc(100% / var(--ui-user-scale));
   zoom:var(--ui-user-scale)}
 #banner,#toasts,#titleCard,#skipHint,#dmgLayer,#stick,#boostBtn,#fireBtn,
-#testingGroundsBadge,dialog{zoom:var(--ui-user-scale)}
+#testingGroundsBadge,dialog:not(.labConsole){zoom:var(--ui-user-scale)}
 /* A still, almost invisible screen texture. No movement, blur or hit-test layer. */
 body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:70;opacity:.006;
   background:radial-gradient(ellipse at center,transparent 45%,#071022 100%)}
+#gameSurface{display:contents}
+#gameSurface.reserved{display:block;position:fixed;transform:translateZ(0);overflow:hidden;pointer-events:none}
+#gameSurface.reserved :is(#boostBtn,#fireBtn,#pauseBtn){pointer-events:auto}
+/* The transformed surface already establishes a local containing block for zoom. */
+#gameSurface.reserved #hud{--ui-user-scale:var(--lab-hud-scale)}
+body.labRunning #hud{width:100%;height:100%}
+body.labClean :is(#gameSurface,#bossIntro,#openingTutorial,.controllerHint,.controllerAudioHint,#labDesktop){visibility:hidden!important}
+body.labClean::after{display:none}
+body.labRunning #dmgLayer{zoom:1}
 #gameCanvas{position:fixed;inset:0;width:100%;height:100%}
 canvas{display:block;
   /* the death sequence smears the whole render target */
@@ -778,7 +787,7 @@ body:has(#openingTutorial:not(.hidden)) .toast.instruction{top:calc(250px + env(
 
 /* Zoomed fixed/modal surfaces use an inverse logical ceiling so their final
    painted bounds remain inside the physical viewport at 80–140%. */
-dialog{max-width:calc((100vw - 24px)/var(--ui-user-scale))!important;
+dialog:not(.labConsole){max-width:calc((100vw - 24px)/var(--ui-user-scale))!important;
   max-height:calc((100vh - 24px)/var(--ui-user-scale))!important}
 .pauseConsole{max-width:calc((100vw - 48px)/var(--ui-user-scale));
   max-height:calc((100vh - 48px)/var(--ui-user-scale));overflow:visible}

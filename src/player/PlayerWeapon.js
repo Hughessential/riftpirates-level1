@@ -118,7 +118,8 @@ export class PlayerWeapon {
     const mark = p.cosmicEffects?.critBonus(target) || { chance: 0, multiplier: 0 };
     const crit = chance(Math.min(1,s.criticalChance + mark.chance + (ctx.testing?.getTuning('criticalChance', 0) ?? 0)));
     if (crit) damage *= (s.criticalMultiplier + mark.multiplier) * (ctx.testing?.getTuning('criticalDamage') ?? 1);
-    const t = target?.pos && target.pos.z < -2 ? target.pos : { x: p.x, y: p.y + .05, z: -90 };
+    const cursor = Input.mouseFire && ctx.testing?.active ? ctx.testing.aimPoint() : null;
+    const t = cursor || (target?.pos && target.pos.z < -2 ? target.pos : { x: p.x, y: p.y + .05, z: -90 });
     this.muzzle *= -1; this.shots++;
     const showcase = this.pendingShowcase;
     this.pendingShowcase = null;
@@ -150,11 +151,24 @@ export class PlayerWeapon {
         });
         shot.color = visual.color;
       }
+      if (ctx.testing?.active && ['pulse','capacitor','seeker'].includes(weapon)) {
+        shot.homing = (shot.homing || 0) + ctx.testing.getTuning('homing', 0);
+      }
       return this.proj.firePlayer(shot);
     };
     const charged = kinetic && this.charge >= 1;
-    const primary = emit(charged ? 'capacitor' : 'pulse', { x: p.x + this.muzzle * 1.15,
-      damage: damage * (charged ? 1 + kinetic * 2.5 : 1), pierce: charged ? 1 + kinetic : 0 });
+    const lab = ctx.testing?.active ? ctx.testing : null;
+    const count = lab?.getTuning('projectileCount') ?? 1;
+    let primary;
+    for (let i = 0; i < count; i++) {
+      const offset = (i - (count - 1) / 2) * (lab?.getTuning('spread') ?? 1);
+      const shot = emit(charged ? 'capacitor' : 'pulse', { x: p.x + this.muzzle * 1.15,
+        tx: t.x + offset * Math.abs(t.z) / 30,
+        damage: damage * (charged ? 1 + kinetic * 2.5 : 1),
+        pierce: (charged ? 1 + kinetic : 0) + (lab?.getTuning('pierce', 0) ?? 0),
+        splash: lab?.getTuning('splash', 0) ?? 0 });
+      primary ||= shot;
+    }
     p.cosmicEffects?.onPrimaryShot(primary);
     p.cosmicEffects?.onVolley(base, t);
     if (charged) { this.charge = 0; this._sound('capacitor', kinetic); }

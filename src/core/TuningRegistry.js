@@ -16,6 +16,24 @@ export const TUNING_CATEGORIES = Object.freeze([
   ['gameplay', 'GAMEPLAY SYSTEMS', 'Rewards, score, XP, pickups and Rift Heat.'],
 ]);
 
+// Experimental bounds are opt-in. Other entries retain their technical limits.
+const extended = { moveSpeed:6, boostSpeed:6, playerDamage:1000, playerFireRate:100, playerProjectileSize:10,
+  playerProjectileLife:12, projectileCount:24, maxHealth:100, shieldCapacity:100, enemyHealth:1000 };
+const shotKeys = new Set(['playerDamage','criticalChance','criticalDamage','projectileCount','spread','pierce','homing','splash',
+  'enemyDamage','enemyAccuracy','enemyProjectileSpeed','beamWidth','ultraProjectileMultiplier']);
+const spawnKeys = new Set(['enemyHealth','lootValue','trailLength','explosionSize','blackArmorDuration','blackArmorSoundVolume']);
+export function timing(item) {
+  if (shotKeys.has(item.key) || item.key.startsWith('playerProjectile')) return 'NEXT SHOT';
+  if (spawnKeys.has(item.key) || item.key.startsWith('particle')) return 'NEXT SPAWN';
+  return 'LIVE';
+}
+export const tuningMax = (item, advanced) => advanced && extended[item.key] || item.max;
+export function tuningValue(item, value, advanced = false, fine = false) {
+  const step = fine && item.step < 1 ? item.step / 10 : item.step;
+  const bounded = clamp(Number(value), item.min, tuningMax(item, advanced));
+  return Number((Math.round(bounded / step) * step).toFixed(6));
+}
+
 const entry = (category, key, label, description, min, max, step, value = 1, unit = '×') =>
   Object.freeze({ category, key, label, description, min, max, step, default: value, unit });
 const ultraEntry = (category, key, label, description, min, max, step, unit = '×') =>
@@ -27,6 +45,11 @@ const ultraEntry = (category, key, label, description, min, max, step, unit = '�
  */
 export const TUNING_SCHEMA = Object.freeze([
   entry('player', 'moveSpeed', 'Move speed', 'Scales normal lateral flight speed.', .25, 3, .05),
+  entry('player', 'arenaWidth', 'Flight area width', 'Horizontal ship boundary centered on the flight lane. Scripted formations retain their authored paths.', 16, 72, 1, 44, 'm'),
+  entry('player', 'arenaHeight', 'Flight area height', 'Vertical ship boundary centered two meters above the origin. Enable Arena bounds to see the limits.', 10, 40, 1, 22, 'm'),
+  entry('player', 'drag', 'Deceleration', 'Scales the response when steering returns to neutral.', .05, 4, .05),
+  entry('player', 'armor', 'Armor', 'Add resistance before the cosmic reduction multiplier.', 0, 1, .01, 0, '+'),
+  entry('player', 'shieldDelay', 'Shield delay', 'Scales both recharge delays after damage.', 0, 4, .05),
   entry('player', 'handling', 'Handling response', 'How quickly velocity catches steering input.', .2, 3, .05),
   entry('player', 'brakeSpeed', 'Brake speed', 'Speed retained while cut-thrust braking is held.', .05, 1, .05, .45, 'ratio'),
   entry('player', 'boostSpeed', 'Boost speed', 'Scales boosted flight speed.', .25, 3, .05),
@@ -47,16 +70,38 @@ export const TUNING_SCHEMA = Object.freeze([
   entry('combat', 'playerProjectileSpeed', 'Projectile speed', 'Scales all newly fired player projectiles.', .1, 6, .05),
   entry('combat', 'playerProjectileLife', 'Projectile lifetime', 'Scales lifetime of newly fired player projectiles.', .1, 5, .05),
   entry('combat', 'playerProjectileSize', 'Projectile hitbox size', 'Scales visual width and collision radius.', .1, 4, .05),
+  entry('combat', 'projectileCount', 'Projectile count', 'Primary bolts emitted per volley, within the projectile pool.', 1, 8, 1, 1, 'shots'),
+  entry('combat', 'spread', 'Spread', 'Spacing between extra primary shots at 30 m.', 0, 6, .05, 1.5, 'm'),
+  entry('combat', 'pierce', 'Piercing', 'Extra targets a primary bolt can go through.', 0, 20, 1, 0, '+'),
+  entry('combat', 'homing', 'Homing strength', 'Steering added to primary bolts and seekers.', 0, 30, .1, 0, '+'),
+  entry('combat', 'splash', 'Splash radius', 'Area damage around a primary impact in meters.', 0, 24, .25, 0, 'm'),
   entry('combat', 'criticalChance', 'Critical chance', 'Adds a flat critical-hit chance.', 0, 1, .01, 0, '+'),
   entry('combat', 'criticalDamage', 'Critical damage', 'Scales the final critical-hit multiplier.', .1, 8, .05),
 
+  entry('enemy', 'spawnRate', 'Scout spawn rate', 'Additional scouts per second in the open range. Zero stops spawning.', 0, 5, .05, 0, '/s'),
+  entry('enemy', 'hazardDamage', 'Hazard strength', 'Scales damage on contact with encounter hazards.', 0, 5, .05),
   entry('enemy', 'enemyHealth', 'Enemy health', 'Scales maximum health of newly spawned enemies.', .05, 20, .05),
   entry('enemy', 'enemySpeed', 'Enemy movement', 'Scales hostile movement and repositioning.', 0, 5, .05),
+  entry('enemy', 'aggression', 'Burst aggression', 'Scales the windup clock and spacing between shots inside ordinary enemy bursts. Escape formations keep their own timing.', .1, 3, .05),
   entry('enemy', 'enemyDamage', 'Enemy damage', 'Scales damage of newly fired hostile projectiles.', 0, 10, .05),
   entry('enemy', 'enemyFireRate', 'Enemy fire rate', 'Scales hostile attack cadence; higher fires faster.', .1, 8, .05),
   entry('enemy', 'enemyProjectileSpeed', 'Enemy projectile speed', 'Scales hostile projectile travel speed.', .1, 6, .05),
   entry('enemy', 'enemyAccuracy', 'Enemy accuracy', 'Scales predictive lead and aim error; 1 is authored aim.', 0, 2, .05),
 
+  entry('visual', 'cameraDistance', 'Flight camera distance', 'Distance behind the ship in normal gameplay camera mode.', .3, 3, .05),
+  entry('visual', 'cameraFov', 'Flight field of view', 'Offset added to gameplay framing, boost and aim.', -25, 25, 1, 0, '°'),
+  entry('visual', 'fog', 'Fog density', 'Depth haze in the arena.', 0, 5, .05),
+  entry('visual', 'lighting', 'Rift light', 'Intensity of the central colored light.', 0, 5, .05),
+  entry('visual', 'exposure', 'Exposure', 'Tone mapping exposure of the game image.', .1, 3, .05),
+  entry('visual', 'stars', 'Star density', 'Fraction of the two star fields to draw.', 0, 1, .01),
+  entry('visual', 'asteroids', 'Asteroid rate', 'Additional asteroids per second in the open range.', 0, 5, .05, 0, '/s'),
+  entry('visual', 'trailLength', 'Exhaust length', 'Lifetime of new engine voxels.', .1, 3, .05),
+  entry('visual', 'trailWidth', 'Exhaust width', 'Scale of each voxel in the engine plume.', .1, 4, .05),
+  entry('visual', 'thrusters', 'Thrust intensity', 'Engine and trail brightness.', 0, 4, .05),
+  entry('visual', 'shieldGlow', 'Shield intensity', 'Opacity of the visible shield.', 0, 3, .05),
+  entry('visual', 'explosionSize', 'Explosion size', 'Radius of explosion flashes.', .1, 5, .05),
+  entry('visual', 'boltGlow', 'Projectile intensity', 'Output brightness of standard bolt surfaces.', 0, 5, .05),
+  entry('visual', 'beamWidth', 'Beam width', 'Width of the visible projectile body. Collision size stays independent.', .1, 5, .05),
   entry('visual', 'bloom', 'Bloom intensity', 'Scales the encounter-authored bloom value.', 0, 2.5, .05),
   entry('visual', 'particleCount', 'Particle count', 'Scales newly emitted chunks and sparks within fixed pools.', 0, 2, .05),
   entry('visual', 'particleSize', 'Particle size', 'Scales chunks, sparks and explosion flashes.', .1, 4, .05),
@@ -130,18 +175,17 @@ export function tuningDefaults() {
   return Object.fromEntries(TUNING_SCHEMA.map(item => [item.key, item.default]));
 }
 
-export function normalizeTuning(input = {}) {
+export function normalizeTuning(input = {}, advanced = false, fine = false) {
   const output = tuningDefaults();
   for (const item of TUNING_SCHEMA) {
     if (!Object.hasOwn(input, item.key) || !Number.isFinite(Number(input[item.key]))) continue;
-    const stepped = Math.round(clamp(Number(input[item.key]), item.min, item.max) / item.step) * item.step;
-    output[item.key] = Number(stepped.toFixed(6));
+    output[item.key] = tuningValue(item, input[item.key], advanced, fine);
   }
   return output;
 }
 
 export function tuningChanges(values) {
-  const normalized = normalizeTuning(values);
+  const normalized = normalizeTuning(values, true, true);
   return Object.fromEntries(TUNING_SCHEMA.filter(item => normalized[item.key] !== item.default)
     .map(item => [item.key, normalized[item.key]]));
 }

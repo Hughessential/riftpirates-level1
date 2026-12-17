@@ -10,5 +10,3 @@
 .labUltraStatus{display:block;margin:15px 0;padding:12px 14px;border:1px solid #4b4270;background:linear-gradient(110deg,#37124b33,#0a3b3033);color:#b8fff0;font-size:10px;line-height:1.8}
 .labUltraControls{margin-bottom:16px}
 #labPage-ultra .labPrimary:disabled{background:#102429;color:#8fcbc0;opacity:.8;box-shadow:none}
-.labConsole:has(#labTab-ultra) .labNav .labTab{min-height:59px}
-@media(max-width:600px){.labConsole:has(#labTab-ultra) .labNav{grid-template-columns:repeat(7,1fr)}.labConsole:has(#labTab-ultra) .labNav .labTab{min-height:45px}.labTab#labTab-ultra strong{font-size:6px}}

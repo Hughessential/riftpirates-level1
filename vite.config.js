@@ -19,7 +19,11 @@ export default defineConfig({
     rolldownOptions: {
       output: {
         codeSplitting: {
-          groups: [{ name: 'three', test: /node_modules[\\/]three[\\/]/ }],
+          groups: [
+            { name: 'three', test: /node_modules[\\/]three[\\/]/ },
+            // Cache the editor and its shared dependencies separately from the campaign.
+            { name: 'workspace', test: /[\\/]ui[\\/](TestingGroundsPanel|WorkspaceWindows|WorkspaceControls)\.js$/ },
+          ],
         },
       },
     },

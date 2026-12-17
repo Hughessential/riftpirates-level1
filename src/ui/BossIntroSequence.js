@@ -45,10 +45,11 @@ export class BossIntroSequence {
     this.el.querySelector('#bossIntroPause').addEventListener('click', () => game.togglePause());
     this.skip = this.el.querySelector('#bossIntroSkip');
     this.skip.addEventListener('click', () => {
-      if (this.active && this.elapsed >= .65 && !game.paused && !game.testing?.panelOpen) this.skipRequested = true;
+      if (this.active && this.elapsed >= .65 && !game.paused && !game.testing?.simulationPaused) this.skipRequested = true;
     });
     addEventListener('keydown', event => {
-      if (!this.active || this.elapsed < .65 || event.repeat || game.paused || game.testing?.panelOpen) return;
+      if (event.target?.closest?.('#labDesktop, input, textarea, select, dialog')) return;
+      if (!this.active || this.elapsed < .65 || event.repeat || game.paused || game.testing?.simulationPaused) return;
       if (event.code === 'Space' || event.code === 'Enter') {
         event.preventDefault();
         this.skipRequested = true;
@@ -206,7 +207,7 @@ export class BossIntroSequence {
     Input.reset();
     // A lab replay may begin while the console owns input, then finish after
     // it closes. Restore current ownership, not a stale pre-intro boolean.
-    Input.enabled = g.running && !g.paused && !g.testing?.panelOpen && !g.director.inUpgrade;
+    Input.enabled = g.running && !g.paused && !g.director.inUpgrade;
     this.skipRequested = false;
   }
 }

@@ -34,6 +34,7 @@ export class TestingGizmos {
     lineGeometry.setDrawRange(0, 0);
     this.lines = new THREE.LineSegments(lineGeometry,
       new THREE.LineBasicMaterial({ color: COLORS.target, transparent: true, opacity: .9, depthTest: false }));
+    this.lines.frustumCulled = false; // Pooled segments can change their entire extent every frame.
     this.root.add(this.lines);
     this.hide();
   }
@@ -52,7 +53,7 @@ export class TestingGizmos {
 
   update(game, flags = {}) {
     const visible = !!(flags.hitboxes || flags.projectiles || flags.targeting || flags.ranges ||
-      flags.spawns || flags.bounds || flags.ai);
+      flags.spawns || flags.bounds || flags.ai || flags.weaponRange || flags.vectors || flags.locks || flags.paths);
     if (!visible) {
       if (this.root.visible) this.hide();
       return;
@@ -88,6 +89,19 @@ export class TestingGizmos {
       if (li >= 96) return;
       positions.set([a.x, a.y, a.z ?? 0, b.x, b.y, b.z ?? 0], li * 6); li++;
     };
+    if (flags.weaponRange) {
+      const range = game.player.stats.projectileSpeed * game.testing.getTuning('playerProjectileSpeed')
+        * 2.6 * game.testing.getTuning('playerProjectileLife');
+      segment(game.player.pos,{x:game.player.x,y:game.player.y,z:Math.max(-155,-1.6-range)});
+    }
+    if (flags.vectors) {
+      const p = game.player;
+      segment(p.pos,{x:p.x+p.vx*.5,y:p.y+p.vy*.5,z:0});
+      for (const e of game.enemies.active) if (e.alive && !e.labFrozen) {
+        segment(e,{x:e.x+e.labVX*.5,y:e.y+e.labVY*.5,z:e.z+e.labVZ*.5});
+      }
+    }
+    if (flags.locks && game.targeting.current?.pos) segment(game.player.pos,game.targeting.current.pos);
     if (flags.targeting) {
       const locked = game.targeting?.current;
       if (locked?.pos) segment(game.player.pos, locked.pos);
@@ -97,6 +111,9 @@ export class TestingGizmos {
         }
       }
     }
+    if (flags.paths) for (const enemy of game.enemies.active) if (enemy.alive) {
+      segment(enemy, enemy.burstLeft && enemy.burstAim || game.player.pos);
+    }
     if (flags.ai) for (const enemy of game.enemies.active) if (enemy.alive) segment(enemy, { x: enemy.fx, y: enemy.fy, z: enemy.fz });
     this.lines.geometry.setDrawRange(0, li * 2);
     this.lines.geometry.attributes.position.needsUpdate = true;
@@ -104,6 +121,13 @@ export class TestingGizmos {
     for (let i = pi; i < this.projectiles.length; i++) this.projectiles[i].visible = false;
     for (let i = mi; i < this.markers.length; i++) this.markers[i].visible = false;
     this.bounds.visible = !!flags.bounds;
+    if (flags.bounds && game.testing?.active) {
+      this.bounds.scale.set(game.testing.tuning.arenaWidth / 44,game.testing.tuning.arenaHeight / 22,1);
+      this.bounds.position.y = 2 * (1 - this.bounds.scale.y);
+    } else {
+      this.bounds.scale.set(1,1,1);
+      this.bounds.position.y = 0;
+    }
     this.range.visible = !!flags.ranges;
     if (flags.ranges) {
       const radius = Math.max(5, game.player.stats.scrapRadius) * (game.testing?.getTuning('pickupRadius') || 1);

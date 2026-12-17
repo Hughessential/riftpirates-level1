@@ -47,7 +47,7 @@ export class CollisionSystem {
 
     // ---- player bolts vs targets -------------------------------------------
     for (const b of g.projectiles.player) {
-      if (!b.active) continue;
+      if (!b.active || b.labFrozen) continue;
       const from = { x: b.px ?? b.x, y: b.py ?? b.y, z: b.pz ?? b.z };
       const end = { x: b.x, y: b.y, z: b.z };
       b.hitTargets ||= new Set();
@@ -77,6 +77,7 @@ export class CollisionSystem {
           ? g.augmentEffects.damageTarget(t, b.damage, b.crit, b.procDepth > 0)
           : t.damage(b.damage, b.crit);
         if (dealt > 0) {
+          if (g.testing?.active) g.testing.metrics?.hit(b);
           g.damageNumbers.spawn(b.x, b.y, b.z, Math.round(dealt), b.crit);
           g.heat.onDealDamage(dealt);
           Audio2.play(b.crit ? 'crit' : 'hit', b.crit ? 0.6 : 0.28, 1, 0.1);
@@ -121,7 +122,7 @@ export class CollisionSystem {
 
     // ---- enemy bolts vs player ---------------------------------------------
     for (const b of g.projectiles.enemy) {
-      if (!b.active) continue;
+      if (!b.active || b.labFrozen) continue;
       const dx = b.x - px;
       const dy = b.y - py;
       const dz = b.z;
@@ -157,7 +158,7 @@ export class CollisionSystem {
     for (const h of g.hazards) {
       if (!h.live) continue;
       if (h.hits(px, py, 0)) {
-        if (p.takeDamage(h.damage, h.label)) {
+        if (p.takeDamage(h.damage * (g.testing?.getTuning('hazardDamage') ?? 1), h.label)) {
           tookDamage = true;
           if (h.knockback) p.knockback(h.x ?? 0, h.y ?? 0, h.knockback);
           g.camera3.shake(0.5);

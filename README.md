@@ -20,12 +20,14 @@ npm start          # Vite dev server on port 8000
 ```
 
 Then open **http://localhost:8000/index.html** and press **LAUNCH RUN**.
-For the developer sandbox, open **http://localhost:8000/?lab=1**, click **TESTING GROUNDS**, or press **F2**.
+Open **http://localhost:8000/?lab=1** for the live developer workspace. After unlock,
+**TESTING GROUNDS** or **F2** opens it from the game. Flight continues with panels visible.
+Use **F3** to pause, **F4** to step and **F6** for a separate inspection camera.
 It includes god mode, all ships, editable ranks for all 75 augments, enemy/target spawning,
 every encounter and boss phase, slow motion, live developer tuning, debug gizmos, presets,
 and lighting/sound previews. Test progress is never banked.
-See [the Testing Grounds guide](TESTING_GROUNDS.md) and [tuning extension guide](docs/testing-grounds-tuning.md);
-run its checks with `npm run test:lab`.
+See [the Testing Grounds guide](TESTING_GROUNDS.md) and [tuning extension guide](docs/testing-grounds-tuning.md).
+Run the checks with `npm run test:lab` and `npm run test:workspace`.
 
 Use **CHANGE SHIP** on the title screen to browse the six supplied voxel hulls.
 The hangar shows their actual recolored geometry; all ships share identical
@@ -74,7 +76,8 @@ The default gamepad layout keeps flight controls on the triggers and south face 
 
 Controller menus support the stick or D-pad to move focus, physical `A` regardless of the gameplay fire binding
 to select, the east face button to go back, and left/right to adjust sliders,
-numbers and choices. LB/RB switch Testing Grounds tabs. Title, ship hangar,
+numbers and choices. In Testing Grounds, **B** toggles between flight and panel
+navigation. LB/RB switch tabs while navigating. Title, ship hangar,
 pause/audio, augment cards, results and Testing Grounds use the same navigation.
 The augment search has a controller keyboard. Disconnecting pauses a live run;
 reconnecting or leaving a menu requires releasing confirm before firing.

@@ -14,7 +14,8 @@ export const DEFAULT_BUTTONS = { fire: 7, cancel: 1, brake: 0, rollLeft: 4, roll
 const GP_CAM_DEADZONE = 0.18;
 const GP_TRIGGER_ON = 0.12; // analog triggers count as held past this value
 export const ROLL_DOUBLE_TAP_MS = 280;
-const isTextEntry = target => target?.isContentEditable || target?.closest?.('input,textarea,select,[contenteditable="true"]');
+export const isTextEntry = target => target?.isContentEditable || target?.closest?.(
+  'input:not([type=range],[type=checkbox],[type=button]),textarea,select,[contenteditable="true"]');
 
 class InputImpl {
   constructor() {
@@ -73,6 +74,42 @@ class InputImpl {
     this._padEvent = null; // one-shot { connected: boolean, id: string }
   }
 
+  get enabled() { return this._enabled && !this.lab?.simulationPaused; }
+  set enabled(value) { this._enabled = value; }
+
+  // Device ownership is independent. Editing text never changes the pad
+  // route and grabbing a panel never clears a keyboard flight chord.
+  get keyboardOwner() {
+    if (this.editing) return 'text';
+    if (this.lab?.cameraActive) return 'camera';
+    return this.enabled && (!this.lab || (this.lab.mode === 'LIVE' && this.lab.settings.keyboard)) ? 'flight' : 'ui';
+  }
+  get mouseOwner() {
+    if (this.lab?.settings.pick) return 'pick';
+    if (this.lab?.cameraActive) return 'camera';
+    return this.enabled && (!this.lab || (this.lab.mode === 'LIVE' && this.lab.settings.mouse)) ? 'flight' : 'cursor';
+  }
+  get padFlight() {
+    return this.enabled && (!this.lab || (this.lab.settings.controller && !this.lab.padMenu));
+  }
+  releaseKeyboard() {
+    this._keys = {};
+    this._spacePhysicalHeld = this._blockKeyboardFireUntilRelease = false;
+    this._rollQueue = 0;
+    this._blackArmorQueued = this._ultraUltimateQueued = false;
+    for (const source of this._rollTapTimes.keys()) if (source.startsWith('key:')) this._rollTapTimes.delete(source);
+    this.lab?.inspector?.keys.clear();
+  }
+  releasePointer() {
+    this._stickX = this._stickY = this._lookX = this._lookY = 0;
+    this._mouseDown = this._mouseLook = this.mouseFire = false;
+    this.aimPoint = null;
+    this._touchId = null;
+    this.boost = this.fireHeld = false;
+    this._stopPointer?.();
+  }
+  releaseDesktop() { this.releaseKeyboard(); this.releasePointer(); }
+
   init(canvas, { onPause } = {}) {
     this._onPause = onPause;
     const stick = $('stick');
@@ -86,8 +123,8 @@ class InputImpl {
       this._bx = cx;
       this._by = cy;
       stick.style.display = 'block';
-      stick.style.left = `${cx - 60}px`;
-      stick.style.top = `${cy - 60}px`;
+      stick.style.left = `${cx - (this.viewport?.x || 0) - 60}px`;
+      stick.style.top = `${cy - (this.viewport?.y || 0) - 60}px`;
       nub.style.transform = 'translate(0px,0px)';
     };
     const stickMove = (cx, cy) => {
@@ -112,10 +149,10 @@ class InputImpl {
     document.addEventListener(
       'touchstart',
       (e) => {
-        if (!this.enabled) return;
+        if (this.mouseOwner !== 'flight' || e.target.closest?.('#labDesktop,dialog,button')) return;
         for (const t of e.changedTouches) {
           const el = document.elementFromPoint(t.clientX, t.clientY);
-          if (el && (el.closest('#boostBtn') || el.closest('#fireBtn') || el.closest('#pauseBtn'))) continue;
+          if (el && (el.closest('#labDesktop,dialog,button') || el.closest('#boostBtn') || el.closest('#fireBtn') || el.closest('#pauseBtn'))) continue;
           if (this._touchId === null) stickStart(t.identifier, t.clientX, t.clientY);
         }
         if (e.target === canvas) e.preventDefault();
@@ -140,23 +177,47 @@ class InputImpl {
     document.addEventListener('touchend', touchDone);
     document.addEventListener('touchcancel', touchDone);
 
-    // desktop: drag anywhere on the canvas to steer
-    document.addEventListener('mousedown', (e) => {
-      if (!this.enabled || e.target !== canvas) return;
+    // Flight gestures start on the canvas only. There is no pointer lock.
+    // The lab adds primary fire/aim to drag steering and secondary free-look.
+    canvas.addEventListener('mousedown', e => {
+      if (this.mouseOwner !== 'flight' || e.button > 2) return;
+      if (this.lab && e.button === 2) {
+        this._mouseLook = true;
+        this._origin = [e.clientX, e.clientY];
+        return;
+      }
+      if (this.lab && e.button !== 0) return;
       this._mouseDown = true;
+      if (this.lab) {
+        this.mouseFire = true;
+        this.aimPoint = { x: e.clientX, y: e.clientY };
+      }
       stickStart('m', e.clientX, e.clientY);
     });
-    document.addEventListener('mousemove', (e) => {
-      if (this._mouseDown) stickMove(e.clientX, e.clientY);
-    });
-    document.addEventListener('mouseup', () => {
+    canvas.addEventListener('contextmenu', e => { if (this.lab) e.preventDefault(); });
+    canvas.addEventListener('wheel', e => {
+      if (!this.lab || this.mouseOwner !== 'flight' || e.ctrlKey) return;
+      e.preventDefault();
+      this.lab.setTuning('cameraDistance', this.lab.getTuning('cameraDistance') + Math.sign(e.deltaY) * .05);
+    }, { passive: false });
+    document.addEventListener('mousemove', e => {
+      if (this.lab && e.target !== canvas && (this._mouseDown || this._mouseLook)) return this.releasePointer();
+      if (this._mouseLook) {
+        this._lookX = clamp((e.clientX - this._origin[0]) / 150, -1, 1);
+        this._lookY = clamp((this._origin[1] - e.clientY) / 150, -1, 1);
+      }
       if (this._mouseDown) {
-        this._mouseDown = false;
-        stickEnd();
+        stickMove(e.clientX, e.clientY);
+        if (this.aimPoint) { this.aimPoint.x = e.clientX; this.aimPoint.y = e.clientY; }
       }
     });
+    const endMouse = () => { if (this._mouseDown || this._mouseLook) this.releasePointer(); };
+    addEventListener('mouseup', endMouse, true);
+    canvas.addEventListener('mouseleave', () => { if (this.lab) endMouse(); });
+    canvas.addEventListener('pointercancel', endMouse);
 
     const bOn = (e) => {
+      if (this.mouseOwner !== 'flight') return;
       if (e) e.preventDefault();
       this.boost = true;
       boostBtn.classList.add('on');
@@ -176,6 +237,7 @@ class InputImpl {
 
     // manual fire pad (touch/mouse counterpart of L2)
     const fOn = (e) => {
+      if (this.mouseOwner !== 'flight') return;
       if (e) e.preventDefault();
       this.fireHeld = true;
       fireBtn.classList.add('on');
@@ -193,7 +255,21 @@ class InputImpl {
       if (this.fireHeld) fOff();
     });
 
+    this._stopPointer = () => { stickEnd(); fOff(); bOff(); };
+    boostBtn.addEventListener('touchcancel', bOff);
+    fireBtn.addEventListener('touchcancel', fOff);
+    document.addEventListener('focusin', e => {
+      this.editing = !!isTextEntry(e.target);
+      if (this.editing) this.releaseKeyboard();
+    });
+    document.addEventListener('focusout', () => { this.editing = false; });
     addEventListener('keydown', (e) => {
+      if (isTextEntry(e.target) || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.target?.closest?.('#labDesktop') && (['Enter','Space'].includes(e.code) && !e.target.matches('[type=range]') ||
+          (e.target.matches('input') && e.code.startsWith('Arrow')))) return;
+      if (this.lab && this.keyboardOwner !== 'flight' && !['KeyP','Escape'].includes(e.code)
+        && !this.lab.game.upgradeScreen.open && !this.lab.game.director.intro.active) return;
+      if (this.lab && e.repeat && !this._keys[e.code]) return;
       if (!e.repeat) this.lastInputFamily = 'keyboard';
       const wasDown = this._keys[e.code];
       this._keys[e.code] = true;
@@ -209,7 +285,7 @@ class InputImpl {
       // entry never count, and Input.enabled is false while a menu owns input.
       if (!wasDown && !e.repeat && this.enabled && !isTextEntry(e.target)) {
         if (e.code === 'Digit1') this._blackArmorQueued = true;
-        else if (e.code === 'Digit2' && !document.querySelector('dialog[open]')) this._ultraUltimateQueued = true;
+        else if (e.code === 'Digit2' && !document.querySelector('dialog:modal')) this._ultraUltimateQueued = true;
         else if (e.code === 'KeyQ') this._rollQueue = -1;
         else if (e.code === 'KeyE') this._rollQueue = 1;
         else if (e.code === 'KeyA' || e.code === 'ArrowLeft') this._recordRollTap(`key:${e.code}`, -1);
@@ -226,18 +302,9 @@ class InputImpl {
         this._blockKeyboardFireUntilRelease = false;
       }
     });
-    addEventListener('blur', () => {
-      this._keys = {};
-      this._spacePhysicalHeld = false;
-      this._blockKeyboardFireUntilRelease = false;
-      this._rollQueue = 0;
-      this._blackArmorQueued = false;
-      this._ultraUltimateQueued = false;
-      this._resetRollTaps();
-      this.boost = false;
-      fOff();
-      stickEnd();
-    });
+    const release = () => { this.reset(); this.blockMenuCarryover(); };
+    addEventListener('blur', release);
+    document.addEventListener('visibilitychange', release);
   }
 
   /**
@@ -332,9 +399,10 @@ class InputImpl {
     if (!held('fire')) this._blockFireUntilRelease = false;
     this._padFire = held('fire') && !this._blockFireUntilRelease;
     this._padAim = held('aim');
-    this._padBoost = held('boost');
+    if (!held('boost')) this._blockBoostUntilRelease = false;
+    this._padBoost = held('boost') && !this._blockBoostUntilRelease;
     this._padBrake = held('brake');
-    if (this.enabled) {
+    if (this.padFlight) {
       if (edge('rollLeft')) this._rollQueue = -1;
       if (edge('rollRight')) this._rollQueue = 1;
       if (physicalEdge(14)) this._recordRollTap('pad:dpad-left', -1);
@@ -379,6 +447,8 @@ class InputImpl {
 
   blockMenuCarryover() {
     this._blockFireUntilRelease = true;
+    this._blockBoostUntilRelease = true;
+    this._padBoost = false;
     this._blockMenuConfirmUntilRelease = true;
     this._blockMotionUntilNeutral = true;
     this._padFire = false;
@@ -476,22 +546,24 @@ class InputImpl {
   read() {
     let kx = 0;
     let ky = 0;
-    const k = this._keys;
+    const k = this.keyboardOwner === 'flight' ? this._keys : {};
+    const pad = this.padFlight, pointer = this.mouseOwner === 'flight';
     if (k.ArrowLeft || k.KeyA) kx -= 1;
     if (k.ArrowRight || k.KeyD) kx += 1;
     if (k.ArrowUp || k.KeyW) ky += 1;
     if (k.ArrowDown || k.KeyS) ky -= 1;
     const kb = !!(k.ShiftLeft || k.ShiftRight);
     return {
-      x: clamp(this._stickX + kx + this._padX, -1, 1),
-      y: clamp(this._stickY + ky + this._padY, -1, 1),
-      boost: this.boost || kb || this._padBoost,
+      x: clamp((pointer ? this._stickX : 0) + kx + (pad ? this._padX : 0), -1, 1),
+      y: clamp((pointer ? this._stickY : 0) + ky + (pad ? this._padY : 0), -1, 1),
+      boost: (pointer && this.boost) || kb || (pad && this._padBoost),
     };
   }
 
   /** Manual fire — held RT by default, Space, or the touch fire pad. */
   get firing() {
-    return this.enabled && (this._padFire || this.fireHeld || (!!this._keys.Space && !this._blockKeyboardFireUntilRelease));
+    return (this.padFlight && this._padFire) || (this.mouseOwner === 'flight' && !!(this.mouseFire || this.fireHeld))
+      || (this.keyboardOwner === 'flight' && !!this._keys.Space && !this._blockKeyboardFireUntilRelease);
   }
 
   /**
@@ -499,21 +571,24 @@ class InputImpl {
    * there's no room for a separate aim pad.
    */
   get aiming() {
-    return this.enabled && (this._padAim || !!this._keys.KeyF || this.fireHeld);
+    return (this.padFlight && this._padAim) || (this.keyboardOwner === 'flight' && !!this._keys.KeyF)
+      || (this.mouseOwner === 'flight' && this.fireHeld);
   }
 
   /** Brake — held A by default, C on the keyboard. */
   get braking() {
-    return this.enabled && (this._padBrake || !!this._keys.KeyC);
+    return (this.padFlight && this._padBrake) || (this.keyboardOwner === 'flight' && !!this._keys.KeyC);
   }
 
   /** Right-stick camera input. Zero while disabled, so the rig recenters. */
   readCamera() {
-    if (!this.enabled) return { x: 0, y: 0 };
+    if (this._mouseLook && this.mouseOwner === 'flight') return { x: this._lookX, y: this._lookY };
+    if (!this.padFlight) return { x: 0, y: 0 };
     return { x: this._camX, y: this._camY };
   }
 
   reset() {
+    this.releaseDesktop();
     this._stickX = 0;
     this._stickY = 0;
     this.boost = false;

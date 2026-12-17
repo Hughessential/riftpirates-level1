@@ -84,18 +84,20 @@ export class ProjectilePool {
     tz = Math.min(tz, z - .5);
     const dx = tx - x, dy = ty - y, dz = tz - z;
     const d = Math.hypot(dx, dy, dz) || 1;
-    const scaledAppearance = sizeScale === 1 ? appearance : {
+    const beamWidth = this.testing?.getTuning('beamWidth') ?? 1;
+    const scaledAppearance = sizeScale === 1 && beamWidth === 1 ? appearance : {
       ...appearance,
-      width: appearance.width * sizeScale,
+      width: appearance.width * sizeScale * beamWidth,
       length: appearance.length * Math.max(.5, sizeScale),
     };
-    Object.assign(o, { active: true, x, y, z, px: x, py: y, pz: z,
+    Object.assign(o, { active: true, labFrozen:false, labGeneration:(o.labGeneration || 0) + 1, x, y, z, px: x, py: y, pz: z,
       vx: dx / d * speed, vy: dy / d * speed, vz: dz / d * speed,
       speed, damage, crit, life, weapon, color: color || scaledAppearance.color || style.color,
       radius: (radius ?? scaledAppearance.radius ?? style.radius) * sizeScale, pierce, splash, homing, target,
       searchT: 0, procDepth, ricochetsRemaining, augmentTimeScale: 1, age: 0,
       visual: scaledAppearance, voidBeam: Boolean(scaledAppearance.voidBeam), onEnd: null });
     o.hitTargets.clear();
+    if (this.testing?.active) this.testing.metrics?.shot(o);
     o.mesh.visible = true; o.mesh.material.color.set(o.color);
     this._write(o);
     return o;
@@ -109,7 +111,7 @@ export class ProjectilePool {
     damage *= this.testing?.getTuning('enemyDamage') ?? 1;
     const dx = tx - x, dy = ty - y, dz = tz - z;
     const d = Math.hypot(dx, dy, dz) || 1;
-    Object.assign(o, { active: true, x, y, z, px: x, py: y, pz: z,
+    Object.assign(o, { active: true, labFrozen:false, labGeneration:(o.labGeneration || 0) + 1, x, y, z, px: x, py: y, pz: z,
       vx: dx / d * speed, vy: dy / d * speed, vz: dz / d * speed,
       speed, damage, radius, label, heavy, life: 6, color,
       augmentTimeScale: 1, target: null, procDepth: 0, age: 0, visual: null });
@@ -145,7 +147,7 @@ export class ProjectilePool {
 
   update(dt, worldSpeed = 0, game = null) {
     for (const o of this.player) {
-      if (!o.active) continue;
+      if (!o.active || o.labFrozen) continue;
       o.px = o.x; o.py = o.y; o.pz = o.z;
       o.age += dt;
       if (o.homing > 0) this._guide(o, dt, game?.targets);
@@ -156,7 +158,7 @@ export class ProjectilePool {
       this._write(o);
     }
     for (const o of this.enemy) {
-      if (!o.active) continue;
+      if (!o.active || o.labFrozen) continue;
       o.px = o.x; o.py = o.y; o.pz = o.z;
       const step = dt * Math.max(.1, Math.min(1, o.augmentTimeScale ?? 1));
       o.x += o.vx * step; o.y += o.vy * step; o.z += (o.vz + worldSpeed * .35) * step; o.life -= step;
@@ -184,9 +186,9 @@ export class ProjectilePool {
         d.scale.set(w, w, l);
         o.mesh.position.copy(d.position); o.mesh.quaternion.copy(d.quaternion); o.mesh.scale.copy(d.scale);
         const hue = (o.age * (v.reducedFlashing ? .16 : .8) + o.index * .137) % 1;
-        const color = o.voidBeam ? this._voidBody.setHSL(hue, .95, .58) : o.color;
+        const color = o.voidBeam ? this._voidBody.setHSL(hue, .95, .58) : (this.testing?.active && this.testing.colors?.projectile) || o.color;
         const accent = o.voidBeam ? this._voidAccent.setHSL((hue + .37) % 1, 1, .55) : v.accent || color;
-        const brightness = v.brightness * Math.sqrt(this.readabilityGain);
+        const brightness = v.brightness * Math.sqrt(this.readabilityGain) * (this.testing?.getTuning('boltGlow') ?? 1);
         // Parts share the bolt's flight transform; there are no extra scene
         // objects, colliders or damage events for the decorative silhouette.
         if (o.voidBeam) {

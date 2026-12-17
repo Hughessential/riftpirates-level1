@@ -182,10 +182,20 @@ export class Game {
     const takeDamage = this.player.takeDamage.bind(this.player);
     this.player.takeDamage = (amount, source) => {
       if (this._terminalOutcome) return false;
-      if (this.testing.active && this.testing.settings.godMode && !this.testing.bypassGod) return false;
+      const metrics = this.testing.active && this.testing.metrics.values;
+      if (this.testing.active && this.testing.settings.godMode && !this.testing.bypassGod) {
+        metrics.blocked += amount;
+        return false;
+      }
+      const shield = this.player.shield;
       if (this.testing.active) amount *= this.testing.getTuning('damageTaken');
       const before = this.player.health;
       const hit = takeDamage(amount, source);
+      if (metrics) {
+        const received = Math.max(0,before - this.player.health) + Math.max(0,shield - this.player.shield);
+        metrics.received += received;
+        metrics.blocked += Math.max(0,amount - received);
+      }
       if (hit) {
         this.augmentEffects.cosmic?.onPlayerDamaged();
         const dealt = before - this.player.health;
@@ -207,7 +217,7 @@ export class Game {
     window.visualViewport?.addEventListener('resize', () => this._resize());
     this._watchDisplayDensity();
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden && this.running && !this.paused) this.togglePause();
+      if (document.hidden && this.running && !this.paused && !this.testing.session && !this.testing.simulationPaused) this.togglePause();
       this.syncMusicPause();
     });
   }
@@ -226,9 +236,30 @@ export class Game {
   }
 
   _resize() {
-    this.display = displayMetrics(innerWidth, innerHeight, devicePixelRatio, this.renderer.capabilities.maxTextureSize);
+    const view = this.testingPanel?.windows?.viewport() || { x: 0, y: 0, width: innerWidth, height: innerHeight };
+    const { x, y, width, height } = view;
+    this.viewport = view;
+    this.display = displayMetrics(width, height, devicePixelRatio, this.renderer.capabilities.maxTextureSize);
+    const surface = $('gameSurface'), canvas = this.renderer.domElement;
+    const reserved = width !== innerWidth || height !== innerHeight;
+    surface.classList.toggle('reserved', reserved);
+    for (const node of [surface, canvas]) {
+      node.style.left = reserved ? x + 'px' : '';
+      node.style.top = reserved ? y + 'px' : '';
+    }
+    if (reserved) {
+      surface.style.width = width + 'px';
+      surface.style.height = height + 'px';
+      surface.style.setProperty('--lab-hud-scale', Math.min(Number(document.documentElement.dataset.uiScale) || 1.1, width / 990, height / 580));
+    }
+    this.damageNumbers.display = this.testing.developer ? this.display : null;
+    Input.viewport = reserved ? view : null;
     applyDisplayLayout(this.display);
     this.camera.aspect = this.display.aspect;
+    if (this.testing.cameraActive) {
+      this.camera3.camera.aspect = this.camera.aspect;
+      this.camera3.camera.updateProjectionMatrix();
+    }
     this.camera.updateProjectionMatrix();
     this._syncRenderResolution(true);
     this.worldShowcase.resize(this.camera.aspect);
@@ -262,7 +293,21 @@ export class Game {
     if (this._watchedDensity !== (devicePixelRatio || 1)) this._resize();
     this._updateLighting(dt);
     this.presentation.blackSurfacePass.enabled = (this.ultraUltimate?.effect?.fade || 0) > 0;
-    this.presentation.render(dt);
+    if (!this.testing.developer) return this.presentation.render(dt);
+    const t = this.testing;
+    t.inspector.update(Math.min(.1,this.realDt || 0));
+    if (t.clean) t.gizmos.hide();
+    else t.gizmos.update(this,t.settings);
+    if (Input.mouseFire && Input.aimPoint && !t.cameraActive && t.active) {
+      const point = t.aimPoint();
+      if (point) this.player.reticle.position.copy(this.player.group.worldToLocal(point));
+    } else this.player.reticle.position.set(0,.05,-26);
+    this.damageNumbers.update(0);
+    const info = this.renderer.info;
+    const auto = info.autoReset;
+    info.autoReset = false;
+    info.reset();
+    try { this.presentation.render(dt); } finally { info.autoReset = auto; }
   }
 
   /** Cross-fades the whole arena into each objective's identity color. */
@@ -279,7 +324,7 @@ export class Game {
     mood.energy += (mood.targetEnergy - mood.energy) * k;
     mood.bloom += (mood.targetBloom - mood.bloom) * k;
     this.riftPool.color.copy(mood.color);
-    this.riftPool.intensity = mood.energy;
+    this.riftPool.intensity = mood.energy * (this.testing?.getTuning('lighting') ?? 1);
     this.voidFill.color.copy(mood.color);
     const authoredBloom = this.testing?.active && this.testing.settings.bloom !== null
       ? this.testing.settings.bloom : mood.bloom;
@@ -388,12 +433,13 @@ export class Game {
   syncMusicPause() {
     this.ultraUltimate?.syncAudio(true);
     Audio2.setMusicPaused('game', this.paused);
-    Audio2.setMusicPaused('lab', this.testing.active && this.testing.panelOpen);
+    Audio2.setMusicPaused('lab', this.testing.audioPaused);
+    Audio2.setLabMute(this.testing.developer && this.testing.settings.audioPaused);
     Audio2.setMusicPaused('background', document.hidden);
     // Explicit frame study can seek the paused recording. Live flight always
     // lets the original track run continuously, even when rendering falls behind.
     Audio2.setMusicPaused('escape-study', this.director.state === STATE.ESCAPE &&
-      this.testing.active && this.testing.settings.timeScale !== 1);
+      this.testing.active && (this.testing.simulationPaused || this.testing.settings.timeScale !== 1));
     if (this.director.state === STATE.ESCAPE) Audio2.syncEscapeTime(this.escape.elapsed);
   }
 
@@ -527,6 +573,7 @@ export class Game {
   _onPlayerDeath(source) {
     if (!this.running || this.player.alive || this._terminalOutcome || this._resultsFinalized || this.death.active) return;
     this._terminalOutcome = 'defeat';
+    if (this.testing.developer) { this.testing.inspector.reset(); Input.reset(); }
     this.ultraUltimate.reset();
     this.player.resetBlackArmor();
     Audio2.playDeath();
@@ -561,6 +608,11 @@ export class Game {
     this.escape.dispose();
     this.player.exhaust.reset();
     this.running = false;
+    if (this.testing.developer) {
+      this.testing.inspector.reset();
+      this.testing.clean = false;
+      this.testing.setPanelOpen(false);
+    }
     this.paused = false;
     this._syncPauseControl();
     $('pauseScreen').classList.add('hidden');
@@ -574,7 +626,7 @@ export class Game {
   }
 
   togglePause({ showMenu = true } = {}) {
-    if (this.testing.active && this.testing.panelOpen) return;
+    if (this.testing.session) return;
     if (!this.running) return;
     if (this.director.state === STATE.DYING) return;
     const pauseScreen = $('pauseScreen');
@@ -586,10 +638,11 @@ export class Game {
       return;
     }
     this.paused = !this.paused;
+    if (this.testing.active) { Input.reset(); Input.blockMenuCarryover(); }
     this._syncPauseControl();
     pauseScreen.classList.toggle('hidden', !this.paused || !showMenu);
     if (this.paused) this.upgradeScreen.cancelHoldForPause();
-    Input.enabled = !this.paused && !this.director.inUpgrade && !this.director.intro.active && !this.testing?.panelOpen;
+    Input.enabled = !this.paused && !this.director.inUpgrade && !this.director.intro.active;
     if (this.paused) {
       Audio2.pauseMusic();
     } else {
@@ -617,22 +670,26 @@ export class Game {
     return !document.hidden && this.running && !this.paused && this.player.alive && !this.player.frozen &&
       !this._terminalOutcome && !this.death.active && COMBAT_STATES.has(this.director.state) &&
       !this.director.intro.active && !this.director.inUpgrade && !this.upgradeScreen.open &&
-      !this.upgradeScreen.closing && !(this.testing.active && this.testing.panelOpen);
+      !this.upgradeScreen.closing && !this.testing.simulationPaused && !this.testing.cameraActive && !this.testing.clean;
   }
 
   update(rawDt, presentationDt = rawDt) {
     // Audio and authored VFX retain real-time cadence when gameplay dt is capped.
+    this.realDt = presentationDt;
     this._presentationDt = Math.max(0, Number.isFinite(presentationDt) ? presentationDt : rawDt);
     // The flat sight is persistent only during live, controllable flight.
     // Central ownership hides it immediately on pauses, shops, cinematics,
-    // death/results, title screens and Testing Grounds dialogs.
+    // death/results, title screens and inspection cameras.
     this.player?.setReticleActive(this._reticleShouldBeActive());
     if (document.hidden) {
       this.adaptiveResolution.update(rawDt, false);
       this.syncMusicPause();
       return;
     }
-    if (rawDt > 0) this.testing.fps += (1 / rawDt - this.testing.fps) * .05;
+    if (this.testing.developer && this._presentationDt > 0) {
+      this.testing.frameMs = this._presentationDt * 1000;
+      this.testing.fps += (1 / this._presentationDt - this.testing.fps) * .05;
+    }
     this.syncMusicPause();
     Audio2.update(rawDt);
     // gamepad is polled every frame — even while paused, so Start can resume
@@ -660,11 +717,6 @@ export class Game {
       if (padEv.connected) Audio2.play('ui_select', 0.5, 1.2);
     }
 
-    if (this.testing.active && this.testing.panelOpen) {
-      this.renderFrame(rawDt);
-      return;
-    }
-
     if (!this.running) {
       // attract mode: the world still drifts behind the menus
       this.env.update(rawDt * 0.3);
@@ -674,29 +726,46 @@ export class Game {
       return;
     }
 
-    if (this.paused) {
-      this.renderFrame(rawDt);
+    if (this.paused || this.testing.simulationPaused) {
+      this.renderFrame(this.testing.developer ? 0 : rawDt);
       return;
     }
 
     // d-pad / A card selection while an upgrade cache is open
     this.upgradeScreen.update();
 
+    if (!this.testing.active) {
+      this.advanceSimulation(rawDt);
+      this.renderFrame(rawDt);
+      return;
+    }
+
+    // Poll inputs, audio and the renderer once. Cap each world integration at
+    // one 60 Hz tick even at 5x. Retain fractional time for slow motion.
+    const start = performance.now();
+    const scaled = Math.min(.05, Math.max(0, rawDt)) * this.testing.settings.timeScale;
+    const count = Math.ceil(scaled * 60);
+    for (let i = 0; i < count && this.running && !this.paused && !this.testing.simulationPaused; i++) {
+      this.advanceSimulation(scaled / count);
+    }
+    this.testing.simMs = performance.now() - start;
+    this.renderFrame(scaled);
+  }
+
+  advanceSimulation(dt) {
+    if (this.testing.active) this._presentationDt = dt;
     // --- death sequence owns time while it runs ---
     if (this.death.active) {
-      this.death.update(rawDt);
-      const dt = rawDt * this.death.timeScale * (this.testing.active ? this.testing.settings.timeScale : 1);
+      this.death.update(dt);
+      dt *= this.death.timeScale;
       this.time += dt;
       this._updateWorld(dt);
       if (this.death.finished) {
         this.death.end();
         this.showResults({ victory: false });
       }
-      this.renderFrame(rawDt);
       return;
     }
-
-    const dt = rawDt * (this.testing.active ? this.testing.settings.timeScale : 1);
     // Choices stop approach time, heat decay, enemies, hazards and player motion.
     // The scheduler still runs so the card dismissal/recovery can complete.
     const choosing = this.director.inUpgrade || this.upgradeScreen.open || this.upgradeScreen.closing;
@@ -710,7 +779,6 @@ export class Game {
       // timers frozen with the rest of the run instead of consuming them while
       // the player studies an augment.
       this.hud.update(0);
-      this.renderFrame(dt);
       return;
     }
     this.time += dt;
@@ -721,11 +789,10 @@ export class Game {
     if (this.running && !this._terminalOutcome && !this.director.inUpgrade) this._updateWorld(dt);
 
     this.hud.update(dt);
-    this.renderFrame(dt);
   }
 
   _updateWorld(dt) {
-    this.testing.beforeWorld(dt);
+    this.testing.beforeWorld(dt,true);
     const dying = this.director.state === STATE.DYING;
     const active = !dying && !this._terminalOutcome && !this.director.inUpgrade;
 
@@ -738,7 +805,7 @@ export class Game {
     // --- player ---
     if (!dying) {
       // Simulation clocks advance only while active gameplay owns the world.
-      this.player.update(dt, this);
+      if (!this.player.labFrozen) this.player.update(dt, this);
       if (active && this.director.inCombat) this.ultraUltimate.update(dt);
       this.ultraUltimate.updateEffects(this._presentationDt ?? dt);
       if (active && this.director.inCombat) this.weapon.update(dt, this);
@@ -778,6 +845,7 @@ export class Game {
     this.stats.maxCombo = Math.max(this.stats.maxCombo, this.heat.maxCombo);
 
     this.fx.update(dt, this.env.speed);
+    if (this.testing.active) this.testing.metrics.finish(dt,this.player);
     this.damageNumbers.update(dt);
     this.camera3.update(dt, this.player, this.player.boosting);
     if (!this.testing.active || this.testing.settings.trail) {

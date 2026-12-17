@@ -84,8 +84,8 @@ export class DamageNumbers {
         o.life = 0;
         continue;
       }
-      o.el.style.left = `${(this._v.x * 0.5 + 0.5) * innerWidth + o.drift * (1 - o.life / o.max)}px`;
-      o.el.style.top = `${(-this._v.y * 0.5 + 0.5) * innerHeight - o.rise}px`;
+      o.el.style.left = `${(this._v.x * 0.5 + 0.5) * (this.display?.width || innerWidth) + o.drift * (1 - o.life / o.max)}px`;
+      o.el.style.top = `${(-this._v.y * 0.5 + 0.5) * (this.display?.height || innerHeight) - o.rise}px`;
       o.el.style.opacity = Math.min(1, (o.life / o.max) * 2.5);
     }
   }

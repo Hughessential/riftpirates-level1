@@ -282,7 +282,7 @@ export class Player {
   get shieldRecoveryRemaining() {
     const shieldMax = this.stats.shieldMax * (this.testing?.getTuning('shieldCapacity') ?? 1);
     if (this.shield >= shieldMax || shieldMax <= 0) return 0;
-    const delay = this.shieldBroken ? this.stats.shieldBreakDelay : this.stats.shieldDelay;
+    const delay = (this.shieldBroken ? this.stats.shieldBreakDelay : this.stats.shieldDelay) * (this.testing?.getTuning('shieldDelay') ?? 1);
     return Math.max(0, delay - this.timeSinceHit);
   }
 
@@ -349,6 +349,7 @@ export class Player {
   update(dt, ctx) {
     if (!this.alive) return;
     const tune = key => this.testing?.getTuning(key) ?? 1;
+    const area = this.testing?.active && this.testing.flightArea || ARENA;
     const boostCapacity = this.stats.boostCapacity * tune('boostCapacity');
     const maxHealth = this.stats.maxHealth * tune('maxHealth');
     const shieldMax = this.stats.shieldMax * tune('shieldCapacity');
@@ -418,7 +419,7 @@ export class Player {
         this._teleportPending = true;
         this._teleportElapsed = 0;
         this._teleportAt = Math.min(.15, rollTime * .36);
-        this._teleportSide = this._ultraTeleport.oppositeSide(this, ctx.camera, rollReq);
+        this._teleportSide = this._ultraTeleport.oppositeSide(this, ctx.camera3?.camera || ctx.camera, rollReq);
         this._teleportPosition.set(this.x, this.y, 0);
         this.ultraUltimate.effect.beginTeleport(this._teleportPosition, rollTime);
         Audio2.playUltraTeleport(this.ultraUltimate.tuning().soundVolume);
@@ -438,7 +439,7 @@ export class Player {
     this.braking = !this.frozen && !this.boosting && Input.braking;
     const speed = (this.boosting ? this.stats.boostSpeed * tune('boostSpeed') * (this.cosmicEffects?.moveMultiplier(true) || 1) : this.moveSpeed)
       * (this.braking ? tune('brakeSpeed') : 1);
-    const response = 13 * tune('handling');
+    const response = 13 * tune('handling') * (!inp.x && !inp.y ? tune('drag') : 1);
     this.vx = damp(this.vx, inp.x * speed, response, dt);
     this.vy = damp(this.vy, inp.y * speed * 0.9, response, dt);
 
@@ -446,7 +447,7 @@ export class Player {
     if (this.rollT > 0 && !this._ultraRoll) {
       const rollTime = ROLL_TIME * tune('rollDuration');
       const k = this.rollT / Math.max(.001, rollTime); // 1 -> 0 across the roll (ease-out dash)
-      this.x = clamp(this.x + this.rollDir * ROLL_DASH * tune('rollDistance') * k * dt, ARENA.minX, ARENA.maxX);
+      this.x = clamp(this.x + this.rollDir * ROLL_DASH * tune('rollDistance') * k * dt, area.minX, area.maxX);
     }
 
     // gravity wells nudge position directly — they never take away control
@@ -457,13 +458,13 @@ export class Player {
     // boosting resists the pull, which is what makes wells a movement puzzle
     const resist = this.boosting ? 0.45 : 1;
 
-    this.x = clamp(this.x + this.vx * dt + pull.x * resist, ARENA.minX, ARENA.maxX);
-    this.y = clamp(this.y + this.vy * dt + pull.y * resist, ARENA.minY, ARENA.maxY);
+    this.x = clamp(this.x + this.vx * dt + pull.x * resist, area.minX, area.maxX);
+    this.y = clamp(this.y + this.vy * dt + pull.y * resist, area.minY, area.maxY);
 
     // knockback impulse decay
     if (this.kx || this.ky) {
-      this.x = clamp(this.x + this.kx * dt, ARENA.minX, ARENA.maxX);
-      this.y = clamp(this.y + this.ky * dt, ARENA.minY, ARENA.maxY);
+      this.x = clamp(this.x + this.kx * dt, area.minX, area.maxX);
+      this.y = clamp(this.y + this.ky * dt, area.minY, area.maxY);
       const d = Math.max(0, 1 - 4 * dt);
       this.kx *= d;
       this.ky *= d;
@@ -477,7 +478,7 @@ export class Player {
       if (!this.ultraUltimate?.active) this.cancelUltraTeleport();
       else if (this._teleportElapsed + 1e-8 >= this._teleportAt) {
         this._teleportPending = false;
-        this.x = this._ultraTeleport.destination(this, ctx.camera, ARENA, this._teleportSide);
+        this.x = this._ultraTeleport.destination(this, ctx.camera3?.camera || ctx.camera, area, this._teleportSide);
         this.group.position.set(this.x, this.y, 0);
         this.group.updateWorldMatrix(true, true);
         this.exhaust.breakTrail();
@@ -514,19 +515,21 @@ export class Player {
     // Disengaging after a hit slowly repairs the Star Hopper. Threat still comes
     // from patterns (Player notes) — this only rewards buying yourself space.
     if (this.stats.healthRegen > 0 && this.health < maxHealth && this.timeSinceHit > this.stats.regenDelay) {
-      this.health = Math.min(maxHealth, this.health + this.stats.healthRegen * tune('healthRegen') * dt);
+      this.heal(this.stats.healthRegen * tune('healthRegen') * dt);
     }
 
     // ---- shield regen ----
     if (shieldMax > 0) {
-      const delay = this.shieldBroken ? this.stats.shieldBreakDelay : this.stats.shieldDelay;
+      const delay = (this.shieldBroken ? this.stats.shieldBreakDelay : this.stats.shieldDelay) * (this.testing?.getTuning('shieldDelay') ?? 1);
       const rechargeDt = Math.min(dt, Math.max(0, this.timeSinceHit - delay));
       if (rechargeDt > 0) {
+        const old = this.shield;
         this.shield = Math.min(shieldMax, this.shield + this.stats.shieldRegen * tune('shieldRegen') * rechargeDt * (this.cosmicEffects?.shieldRegenMultiplier() || 1));
+        if (this.testing?.active) this.testing.metrics.values.regen += this.shield - old;
         if (this.shield > 0) this.shieldBroken = false;
       }
       const s = this.shield / shieldMax;
-      this.shieldMesh.material.opacity = s * 0.32;
+      this.shieldMesh.material.opacity = s * 0.32 * tune('shieldGlow');
       this.shieldMesh.rotation.y += dt * 0.9;
       this.shieldMesh.rotation.x += dt * 0.4;
     }
@@ -545,7 +548,7 @@ export class Player {
     this._engineColor.lerp(BRAKE_ENGINE, this._brakeVisual);
     this.engines.forEach((sp, i) => {
       sp.material.color.copy(this._engineColor);
-      sp.material.opacity = .42 + this._boostVisual * .48 + this._brakeVisual * .16;
+      sp.material.opacity = (.42 + this._boostVisual * .48 + this._brakeVisual * .16) * tune('thrusters');
       const f = .72 + Math.sin(ctx.time * 31 + i) * .055 + this._boostVisual * 1.05;
       sp.scale.set(f, f * (1.35 + this._boostVisual * .8), 1);
     });
@@ -596,7 +599,7 @@ export class Player {
       return false;
     }
 
-    let dmg = amount * (1 - clamp(this.stats.damageReduction, 0, 1)) * (1 - (this.cosmicEffects?.damageReduction() || 0));
+    let dmg = amount * (1 - clamp(this.stats.damageReduction + (this.testing?.getTuning('armor', 0) ?? 0), 0, 1)) * (1 - (this.cosmicEffects?.damageReduction() || 0));
     if (!(dmg > 0)) return false;
     // Both shield hits and hull hits restart the recovery clock. While broken,
     // that is the full fourteen-second lockout, not the partial-shield delay.
@@ -658,7 +661,9 @@ export class Player {
   }
 
   heal(amount) {
+    const old = this.health;
     this.health = Math.min(this.stats.maxHealth * (this.testing?.getTuning('maxHealth') ?? 1), this.health + amount);
+    if (this.testing?.active) this.testing.metrics.values.healing += Math.max(0,this.health-old);
   }
 
   refundBoost(amount) {

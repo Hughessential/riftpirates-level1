@@ -72,7 +72,7 @@ export class ControllerMenus {
   }
 
   openSettings() {
-    this.ownedPause = this.game.running && !this.game.paused && !this.game.testing.panelOpen;
+    this.ownedPause = this.game.running && !this.game.paused;
     if (this.ownedPause) this.game.togglePause();
     this.paintSettings();
     this.settings.showModal();
@@ -143,7 +143,7 @@ export class ControllerMenus {
     if (this.keyboard.open) return this.keyboard;
     if (this.settings.open) return this.settings;
     if (this.game.pilotIdentity?.dialog.open) return this.game.pilotIdentity.dialog;
-    if (this.game.testingPanel?.dialog.open) return this.game.testingPanel.dialog;
+
     if (this.game.hangar?.dialog.open) return this.game.hangar.dialog;
     if (this.game.optionsMenu?.dialog.open) return this.game.optionsMenu.dialog;
     if (this.game.patchesPanel?.isVisible()) return this.game.patchesPanel.panel;
@@ -153,6 +153,7 @@ export class ControllerMenus {
       const el = document.getElementById(id);
       if (el && !el.classList.contains('hidden')) return el;
     }
+    if (this.game.testing?.padMenu && this.game.testingPanel?.dialog.open) return this.game.testingPanel.dialog;
     return null;
   }
 
@@ -194,7 +195,7 @@ export class ControllerMenus {
   update() {
     const connected = Boolean(Input._padId);
     if (Input.padLost || (this.wasConnected && !connected)) {
-      if (this.game.running && !this.game.paused) this.game.togglePause();
+      if (this.game.running && !this.game.paused && !this.game.testing?.session) this.game.togglePause();
       this.setActive(false);
     }
     this.wasConnected = connected;
@@ -238,6 +239,14 @@ export class ControllerMenus {
       for (const [action, navKey] of Object.entries(buttonZeroConflicts)) {
         if (Input.bindings[action] === 0) nav[navKey] = false;
       }
+    }
+    if (this.game.testing?.developer && nav.cancel && (!root || root === this.game.testingPanel.dialog)) {
+      const lab = this.game.testing;
+      const panel = this.game.testingPanel;
+      if (!panel.dialog.open || lab.clean || panel.windows.clickThrough) panel.open();
+      lab.setPadMenu(!lab.padMenu);
+      this.consume();
+      return;
     }
     if (nav.view && !this.settings.open && !this.keyboard.open) { this.openSettings(); this.consume(); return; }
     if (!root) {
@@ -285,7 +294,7 @@ export class ControllerMenus {
       panel.selectTab(tabs[index].dataset.patchesTab);
       this.focus(tabs[index]);
     } else if (root === this.game.testingPanel?.dialog && (nav.prevTab || nav.nextTab)) {
-      const tabs = [...root.querySelectorAll('[data-tab]')].map(tab => tab.dataset.tab);
+      const tabs = [...root.querySelectorAll('[data-tab]:not([hidden])')].map(tab => tab.dataset.tab);
       const index = (tabs.indexOf(this.game.testingPanel.activeTab) + (nav.nextTab ? 1 : -1) + tabs.length) % tabs.length;
       this.game.testingPanel.selectTab(tabs[index]);
       this.focus(root.querySelector(`#labTab-${tabs[index]}`));

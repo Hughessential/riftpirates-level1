@@ -99,7 +99,7 @@ export class ScrapSystem {
     for (const o of this.pool) {
       if (o.active || !this.pending.length) continue;
       const reward = this.pending[0], value = reward.pieces[reward.next++], d = denomination(value);
-      Object.assign(o,{ active:true,reward,value,x:reward.x+rand(-reward.spread,reward.spread),
+      Object.assign(o,{ active:true,labFrozen:false,reward,value,x:reward.x+rand(-reward.spread,reward.spread),
         y:reward.y+rand(-reward.spread,reward.spread),z:reward.z+rand(-reward.spread,reward.spread),
         vx:rand(-2.5,2.5)*reward.spread,vy:rand(-2,3)*reward.spread,vz:rand(3,7),life:reward.life,
         age:0,pulsePhase:rand(0,TAU),tint:d.color,size:d.size });
@@ -137,7 +137,7 @@ export class ScrapSystem {
     const g = this.game, p = g.player, radius = Math.max(5,p.stats.scrapRadius) * (g.testing?.getTuning('pickupRadius') ?? 1);
     let picked = 0, haloCount = 0; this._flushPending();
     for (const o of this.pool) {
-      if (!o.active) continue;
+      if (!o.active || o.labFrozen) continue;
       o.life -= dt; o.age += dt; const drag = Math.max(0,1-dt*2);
       o.vx *= drag; o.vy *= drag; o.vz *= drag; o.x += o.vx*dt; o.y += o.vy*dt;
       o.z += (o.vz+worldSpeed*.8*o.reward.speed)*dt;

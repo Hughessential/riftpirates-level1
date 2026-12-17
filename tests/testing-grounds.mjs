@@ -10,7 +10,7 @@ const out = fileURLToPath(new URL('../shots/', import.meta.url));
 mkdirSync(out, { recursive: true });
 const errors = [];
 const browser = await puppeteer.launch({
-  executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  executablePath: process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   headless: true, protocolTimeout: 180000,
   args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox', '--mute-audio'],
 });
@@ -42,11 +42,13 @@ try {
   assert.deepEqual(boot, { active: true, god: true, scene: 'sandbox', panel: true, targets: 3 });
   for (const [width, height] of [[1440, 900], [1280, 800]]) {
     await page.setViewport({ width, height });
-    assert.equal(await page.$$eval('#testingGroundsPanel, #labFly, #labExit', elements => elements.every(el => {
-      const rect = el.getBoundingClientRect();
-      return rect.width > 0 && rect.height > 0 && rect.left >= 0 && rect.top >= 0
-        && rect.right <= innerWidth && rect.bottom <= innerHeight;
-    })), true, 'Console and exit controls fit the desktop viewport');
+    // Chrome delivers resize handlers before painting the next animation frame.
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+    const bounds = await page.$$eval('#testingGroundsPanel, #labFly, #labExit', elements =>
+      elements.map(el => ({id:el.id,...el.getBoundingClientRect().toJSON()})));
+    assert.equal(bounds.length,3);
+    for (const rect of bounds) assert.ok(rect.width > 0 && rect.height > 0 && rect.left >= 0 && rect.top >= 0
+      && rect.right <= width && rect.bottom <= height, JSON.stringify({width,height,rect}));
   }
   await page.setViewport({ width: 1440, height: 900 });
   await page.click('#labTab-augments');
@@ -222,13 +224,21 @@ try {
   });
   assert.ok(Math.abs(timing.slow - .5) < 1e-6, 'Quarter-speed advances simulation at one quarter normal time');
   await page.keyboard.down('d'); await page.keyboard.down('Space');
+  const live = await page.evaluate(() => {
+    const g = RIFT, shots = g.weapon.shots;
+    for (let i = 0; i < 15; i++) __labStep(1 / 60);
+    const state = { mode: g.testing.mode, x: g.player.x, shots: g.weapon.shots - shots, time: g.time };
+    g.testing.setMode('PAUSED');
+    return state;
+  });
+  assert.ok(live.mode === 'LIVE' && live.x > timing.x && live.shots && live.time > timing.time, JSON.stringify(live));
   const paused = await page.evaluate(() => {
     for (let i = 0; i < 120; i++) window.__labStep(1 / 60);
     return { time: window.RIFT.time, x: window.RIFT.player.x };
   });
   await page.keyboard.up('d'); await page.keyboard.up('Space');
-  assert.equal(paused.time, timing.time); assert.equal(paused.x, timing.x, 'Panel input cannot fly or fire the ship');
-  await page.evaluate(() => window.RIFT.testing.setPanelOpen(false));
+  assert.equal(paused.time, live.time); assert.equal(paused.x, live.x, 'Explicit paused editing holds flight');
+  await page.evaluate(() => { RIFT.testing.setPanelOpen(false); RIFT.testing.setMode('LIVE'); });
 
   const visited = [];
   for (const id of ['approach1', 'approach2', 'approach3', 'approach4', 'tower1', 'tower2', 'tower3', 'inhibitor', 'boss']) {
@@ -304,7 +314,7 @@ try {
   assert.equal(saveIsolation.active, false); assert.equal(saveIsolation.hit, true); assert.equal(saveIsolation.normalDamage, true);
   assert.equal(saveIsolation.ranks, 0, 'Normal runs start with a fresh build');
   assert.deepEqual(errors, [], 'No browser, WebGL, or audio errors');
-  console.log('PASS: god mode, six ships, 75 ranks, XP rebuild, autofire/dummy damage, spawning, time controls, panel freeze, nine scenes, all boss phases, death/restore, cleanup and save isolation.');
+  console.log('PASS: god mode, six ships, 75 ranks, XP rebuild, autofire/dummy damage, spawning, time controls, live flight and explicit pause, nine scenes, all boss phases, death/restore, cleanup and save isolation.');
   console.log('Destinations:', visited.map(s => `${s.id}: ${s.encounter || 'approach'}`).join('; '));
 } finally {
   const child = browser.process();

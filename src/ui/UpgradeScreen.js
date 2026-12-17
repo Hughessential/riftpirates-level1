@@ -148,6 +148,7 @@ export class UpgradeScreen {
   }
 
   _onKey(e) {
+    if (e.target?.closest?.('#labDesktop, input, textarea, select, dialog')) return;
     if (!this.open || this.game.paused || e.repeat) return;
     if (e.code === 'KeyS') { e.preventDefault(); this._skip(); return; }
     if (e.code === 'Space' || e.code === 'Enter') {

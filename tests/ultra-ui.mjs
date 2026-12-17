@@ -89,14 +89,14 @@ try {
       buttons: Array.from({ length: 18 }, () => ({ pressed: false, value: 0 })) };
     window.__tick = () => { __input.pollGamepad(); RIFT.controllerMenus.update(); };
     window.__press = i => { __pad.buttons[i] = { pressed: true, value: 1 }; __tick(); __pad.buttons[i] = { pressed: false, value: 0 }; __tick(); };
-    __pads = [__pad]; __tick(); __press(13);
+    __pads = [__pad]; __tick(); __press(1); __press(13);
     RIFT.testingPanel.selectTab('pilot');
     const visited = [];
     for (let i = 0; i < 7; i++) { __press(5); visited.push(RIFT.testingPanel.activeTab); }
     __pads = []; __input.pollGamepad();
     return visited;
   });
-  assert.deepEqual(controllerTabs, ['augments', 'arena', 'effects', 'tuning', 'debug', 'ultra', 'pilot']);
+  assert.deepEqual(controllerTabs, ['augments', 'arena', 'effects', 'tuning', 'debug', 'ultra', 'quick']);
   await page.evaluate(() => { RIFT.testingPanel.selectTab('ultra'); RIFT.paused = false; });
   await page.click('[data-action="ultraActivate"]');
   await page.click('#labFly');
