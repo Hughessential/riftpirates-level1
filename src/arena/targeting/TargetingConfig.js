@@ -11,6 +11,7 @@ const debug = (label) => flag(label, false);
 export const sections = {
   general: {
     enabled: flag('Targeting HUD'),
+    shipOcclusion: flag('Ship Occludes Targeting HUD'),
     legacy: flag(
       'Legacy sight',
       false,

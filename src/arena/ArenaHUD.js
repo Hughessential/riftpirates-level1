@@ -1,4 +1,4 @@
-import { Vector3, Quaternion } from 'three';
+import { Mesh, MeshBasicMaterial, Vector3, Quaternion } from 'three';
 import { weaponStats, leadPoint, hostile } from '../../shared/Weapons.js';
 import { activeRadius } from '../../shared/Flight.js';
 
@@ -193,6 +193,39 @@ export class ArenaHUD {
       this.marker(origin, aqua, 'RETURN', true);
     }
   }
+  // Only sight graphics are on the canvas at this point. Rasterize the same
+  // fleet mesh (never the exhaust or power effects) with the live camera.
+  occludeTargeting() {
+    const a = this.a;
+    if (!a.targeting.settings.shipOcclusion) return;
+    const model = a.effects.ships.get(a.id);
+    const hull = model?.children[0];
+    if (!model?.visible || !hull?.visible || !hull.material.visible) return;
+
+    if (!this.mask) {
+      this.mask = new Mesh(hull.geometry, new MeshBasicMaterial({ depthTest: false, depthWrite: false }));
+      this.mask.matrixAutoUpdate = false;
+    }
+    hull.updateWorldMatrix(true, false);
+    this.mask.geometry = hull.geometry;
+    this.mask.matrix.copy(hull.matrixWorld);
+    this.mask.matrixWorldNeedsUpdate = true;
+
+    const renderer = a.game.renderer, c = this.ctx;
+    const alpha = renderer.getClearAlpha();
+    c.save();
+    try {
+      renderer.setClearAlpha(0);
+      renderer.render(this.mask, a.rig.camera);
+      // Match the scaled game buffer to the HUD's independent pixel density.
+      c.resetTransform();
+      c.globalCompositeOperation = 'destination-out';
+      c.drawImage(renderer.domElement, 0, 0, this.canvas.width, this.canvas.height);
+    } finally {
+      renderer.setClearAlpha(alpha);
+      c.restore();
+    }
+  }
   legacySight(me, contacts) {
     const a = this.a,
       { sim, settings: v } = a,
@@ -238,7 +271,6 @@ export class ArenaHUD {
         friend,
       );
     }
-    if (v.radar) this.radar(me, contacts);
     if (!a.rig.free && !a.input.rear) {
       const range = target ? Math.min(weapon.range, me.position.distanceTo(target.position)) : weapon.range;
       pos.set(0, 0, -range).applyQuaternion(me.quaternion).add(me.position);
@@ -262,6 +294,8 @@ export class ArenaHUD {
       this.ctx.fillStyle = white;
       this.ctx.fillRect(x - 1, y - 1, 2, 2);
     }
+    this.occludeTargeting();
+    if (v.radar) this.radar(me, contacts);
     if (this.hurt > now) {
       const attacker = sim.find(this.attacker);
       pos.subVectors(attacker?.position || origin, me.position).applyQuaternion(inverse.copy(me.quaternion).invert());
@@ -357,6 +391,9 @@ export class ArenaHUD {
       }
       return;
     }
+    // Composite sights before any flight instruments, navigation or match UI.
+    if (!me.dead) a.targeting.draw(this, dt);
+    else if (a.targeting.frame.ready) a.targeting.reset();
     const timed = config.timeLimit && ['Duel', 'Free-for-all', 'Team Deathmatch'].includes(config.mode);
     const team = config.mode === 'Team Deathmatch';
     this.plate(22, 17, 252, 66);
@@ -388,9 +425,6 @@ export class ArenaHUD {
       this.text('LEAD  ' + leader.name + '  ' + leader.kills + ' / ' + config.scoreLimit, 32, 104, 12, white);
     if (!me.dead) {
       this.navigation(me);
-      a.targeting.draw(this, dt);
-    } else if (a.targeting.frame.ready) a.targeting.reset();
-    if (!me.dead) {
       const cooldown = (n) => (n ? Math.ceil(n) + 's' : 'READY');
       const armor = me.armorTime ? me.armorTime.toFixed(1) + 's' : cooldown(me.armorCooldown);
       this.plate(22, h - 170, 266, 29);
@@ -509,6 +543,7 @@ export class ArenaHUD {
     }
   }
   dispose() {
+    this.mask?.material.dispose();
     this.canvas.remove();
   }
 }

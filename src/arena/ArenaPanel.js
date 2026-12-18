@@ -68,6 +68,8 @@ const controls = (bot = false) => {
 };
 function row(k, s) {
   const attr = `data-config="${k}" aria-label="${s.label}"`;
+  if (s.color)
+    return `<div class="labLine crLine"><span>${s.label}</span><input type="color" ${attr}></div>`;
   const spec = ` min="${s.min}" max="${s.max}" step="${s.step}"`;
   const field = s.options
     ? `<select ${attr}>${options(s.options)}</select>`
@@ -96,6 +98,9 @@ const launch = `<div class="crBrief"><small>TESTING GROUNDS　/　07</small><h3>
   </div>
   <div class="labActionGrid">${button('rules', 'Match settings')}${button('pilots', 'Configure bots')}</div>`;
 const extras = {
+  Visuals: `<details class="crPowerTuning"><summary>Idle hover &amp; reverse thrusters</summary>
+    ${pairs(localSchema, (k, s) => (s.group === 'Propulsion' ? row(k, s) : ''))}
+    ${button('reset-Propulsion', 'Reset ship effects')}</details>`,
   Match: `<div class="labActionGrid">${button('restart', 'Restart match')}${button('repair', 'Repair ship')}${button('recover', 'Recover ship')}${button('clear', 'Clear shots & FX')}</div><pre data-scores></pre>`,
   Arena: `<h3>Jump to a landmark</h3><p class="labHint">Solo flight only. Use the full active radius to explore outer regions.</p><div class="labActionGrid" data-jumps></div>`,
   Opponents: `<h3>Individual pilot</h3><p class="labHint">Add during a solo test, or select a bot to edit it.</p>
@@ -328,7 +333,7 @@ export class ArenaPanel {
             ? all[k].unit === 'on'
               ? Number(el.checked)
               : el.checked
-            : el.matches('select')
+            : el.matches('select') || el.type === 'color'
               ? el.value
               : +el.value;
         if (k === 'mode')

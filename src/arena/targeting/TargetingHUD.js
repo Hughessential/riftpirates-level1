@@ -80,6 +80,8 @@ export class TargetingHUD {
     const display = this.sample ? preview(f, this.sample, (computed - this.sample.start) / 1000, s, a) : f;
     t.draw(hud, display, s);
     if (display.preview || (!a.rig.free && !a.input.rear && f.near.visible)) this.renderer.draw(hud.ctx, display, s);
+    hud.occludeTargeting();
+    t.warnings(hud, display, s);
     if (display.preview)
       hud.text('PREVIEW  /  ' + this.sample.key.toUpperCase(), hud.w / 2, hud.h * 0.29, 14, s.amber, 'center', true);
     if (s.layers && a.developer) debugDraw(hud, f, s, a);

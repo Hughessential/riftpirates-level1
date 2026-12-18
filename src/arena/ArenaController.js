@@ -389,6 +389,8 @@ export class ArenaController {
     info.autoReset = false;
     info.reset();
     try {
+      // The HUD can borrow the clear backbuffer for a hull silhouette before the world pass.
+      this.hud.draw(dt);
       if (v.bloom > 0) {
         // Borrow the already allocated HDR targets, then restore the campaign passes.
         const pass = p.renderPass,
@@ -415,7 +417,6 @@ export class ArenaController {
     } finally {
       info.autoReset = auto;
     }
-    this.hud.draw(dt);
   }
   dispose() {
     this.targeting?.endSession();

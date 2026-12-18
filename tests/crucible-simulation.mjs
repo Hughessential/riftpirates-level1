@@ -84,6 +84,23 @@ for (const [key, axis, sign] of [
   ticks(s, 1, { forward: 1 });
   near(replica.find('p').position.distanceTo(p.position), 0);
 }
+{
+  const sim = single({ assist: 'Inertial' });
+  const ship = sim.find('p');
+  ticks(sim, 10, { forward: -0.6 });
+  near(ship.reverseThrust, 0.6);
+  const remote = new Simulation();
+  remote.applySnapshot(JSON.parse(JSON.stringify(sim.snapshot())));
+  near(remote.find('p').reverseThrust, 0.6);
+  remote.predict('p', {});
+  assert.equal(remote.find('p').reverseThrust, 0);
+  ticks(sim, 1);
+  assert(ship.velocity.z > 0 && !ship.reverseThrust, 'Backward drift is not reverse thrust');
+  for (const override of ['brake', 'boost']) {
+    ticks(sim, 1, { forward: -1, [override]: true });
+    assert.equal(ship.reverseThrust, 0);
+  }
+}
 for (const primary of weapons) {
   const s = single({ spawnSeparation: 320, criticalChance: 0, shield: 40, respawnDelay: 1 });
   const p = s.updatePlayer('p', { primary });

@@ -28,6 +28,15 @@ export const localSchema = {
   landmarks: flag('Visuals', 'Landmark detail'),
   flash: range('Visuals', 'Flash intensity', 0.7, 0, 1, 0.05),
   reducedMotion: flag('Visuals', 'Reduced motion', matchMedia('(prefers-reduced-motion: reduce)').matches),
+  idleHover: flag('Propulsion', 'Idle hover enabled'),
+  hoverIntensity: range('Propulsion', 'Hover intensity', 1, 0, 3, 0.05),
+  hoverSpeed: range('Propulsion', 'Hover speed', 1, 0.1, 3, 0.05),
+  hoverTilt: range('Propulsion', 'Pitch and roll intensity', 1, 0, 3, 0.05),
+  reverseThrusters: flag('Propulsion', 'Reverse thrusters enabled'),
+  reverseLength: range('Propulsion', 'Reverse exhaust length', 1, 0, 2, 0.05),
+  reverseIntensity: range('Propulsion', 'Reverse exhaust intensity', 1, 0, 2, 0.05),
+  reverseDensity: range('Propulsion', 'Reverse particle density', 1, 0, 2, 0.05),
+  reverseColor: { group: 'Propulsion', label: 'Reverse exhaust color', default: '#00dcff', color: true },
   camera: choice('Camera', 'View', 'Chase', 'Chase', 'Close', 'Wide', 'First person', 'Spectator'),
   fov: range('Camera', 'Field of view', 66, 40, 115),
   distance: range('Camera', 'Chase distance', 52, 25, 130),
@@ -61,6 +70,10 @@ export function validLocal(patch) {
   const out = {};
   for (const [k, s] of Object.entries(localSchema)) {
     const v = patch?.[k];
+    if (s.color) {
+      if (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)) out[k] = v;
+      continue;
+    }
     if (
       s.options
         ? s.options.includes(v)

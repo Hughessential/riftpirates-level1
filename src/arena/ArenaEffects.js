@@ -22,6 +22,31 @@ const q = new T.Quaternion(),
 const part = new T.Object3D();
 const rand = Math.random;
 
+// Paired leading-edge mounts in arena metres, mirrored across the hull.
+const reverseMounts = {
+  'rift-talon': [6, 0, 1.4],
+  'void-corsair': [8.6, -1.8, 0.4],
+  'neon-wraith': [4.5, -0.9, 0.2],
+  'black-manta': [4.6, -0.1, -3.1],
+  'gold-revenant': [8, -2, 1.7],
+  'star-vandal': [6, -0.55, -1.5],
+};
+const exhaust = new T.Color(), tail = new T.Color();
+const up = new T.Vector3(0, 1, 0), nozzle = new T.Vector3();
+
+function hover(model, motion, speed, s, dt) {
+  // Integrate phase so live speed changes never jump to a different pose.
+  motion.phase += dt * s.hoverSpeed;
+  const idle = 1 - T.MathUtils.smoothstep(speed, 0, 18);
+  motion.hover = T.MathUtils.damp(motion.hover, idle, idle < motion.hover ? 10 : 3, dt);
+  const amount = motion.hover * s.hoverIntensity;
+  if (!s.idleHover || s.reducedMotion || amount < 0.001) return;
+  const t = motion.phase, tilt = amount * s.hoverTilt;
+  model.translateY(amount * (0.31 * Math.sin(t * 1.57) + 0.09 * Math.sin(t * 2.39)));
+  model.rotateX(tilt * (0.014 * Math.sin(t * 1.19) + 0.004 * Math.sin(t * 3.61)));
+  model.rotateZ(tilt * (0.021 * Math.cos(t * 1.33) + 0.005 * Math.sin(t * 2.83)));
+}
+
 class Batch {
   constructor(root, geometry, count, alpha = 1, wireframe = false) {
     const additive = alpha < 1;
@@ -87,6 +112,7 @@ export class ArenaEffects {
   reset() {
     this.bits.forEach((b) => (b.life = 0));
     this.flares.length = 0;
+    for (const model of this.ships.values()) model.userData.motion.reverse = 0;
   }
   emit(p, velocity, life, size, color, gain = 1) {
     const b = this.bits[this.cursor++ % this.bits.length];
@@ -167,6 +193,39 @@ export class ArenaEffects {
       this.glow.put(pos, q, size, size, step * 1.05, spectrum[i], reduced ? 2 : 5);
     }
   }
+  reverseJets(ship, model, power, s, time, dt, far) {
+    const [x, y, mount] = reverseMounts[ship.ship];
+    const r = model.quaternion;
+    exhaust.set(s.reverseColor);
+    tail.copy(exhaust).offsetHSL(0.1, 0, 0);
+    const gain = power * s.reverseIntensity;
+    const width = 0.85 * Math.sqrt(gain);
+    const length = 13 * power * s.reverseLength * (0.96 + 0.04 * Math.sin(time * 53));
+    const steps = far ? 2 : 5;
+    const depth = length / steps;
+    const cyan = exhaust.getHex(), blue = tail.getHex();
+    for (const side of [-1, 1]) {
+      // A slight outward cant keeps the paired jets clear of the nose.
+      nozzle.set(side * x, y, mount).applyQuaternion(r).add(model.position);
+      q.setFromAxisAngle(up, -side * 0.18).premultiply(r);
+      for (let i = 0; i < steps; i++) {
+        const f = i / steps, w = width * (1 - 0.85 * f);
+        const color = f < 0.45 ? exhaust : tail;
+        pos.set(0, 0, -(i + 0.5) * depth).applyQuaternion(q).add(nozzle);
+        this.solid.put(pos, q, w, w, depth * 1.03, i ? color : 0xffffff, 2 * gain);
+        this.glow.put(pos, q, w * 1.9, w * 1.9, depth * 1.1, color, 1.6 * gain);
+        this.glow.put(pos, q, w * 3, w * 3, depth * 1.15, tail, 0.65 * gain);
+      }
+      if (far || !dt) continue;
+      const count = Math.floor(rand() + dt * 100 * power * s.particles * s.reverseDensity);
+      for (let i = 0; i < count; i++) {
+        v.set((rand() - 0.5) * 26, (rand() - 0.5) * 26, -length * (5 + rand() * 4))
+          .applyQuaternion(q)
+          .add(ship.velocity);
+        this.emit(nozzle, v, 0.16 + rand() * 0.08, width * (0.5 + rand() * 0.65), rand() < 0.5 ? cyan : blue, 2 * gain);
+      }
+    }
+  }
   update(a, dt) {
     const { sim, settings: s, rig } = a;
     this.batches.forEach((b) => (b.mesh.count = 0));
@@ -183,23 +242,38 @@ export class ArenaEffects {
       if (!model) {
         model = createPlayerShip(ship.ship, { size: ARENA_SHIP_SIZE, castShadow: false, receiveShadow: false });
         if (!model) continue;
+        model.userData.motion = { phase: rand() * 100, hover: 0, reverse: 0 };
         this.ships.set(ship.id, model);
         this.root.add(model);
       }
       model.position.copy(p);
       model.quaternion.copy(r);
       model.visible = !ship.dead && (rig.free || a.subject !== ship || !rig.hideHull);
-      if (ship.dead) continue;
+      const motion = model.userData.motion;
+      if (ship.dead) {
+        motion.reverse = 0;
+        continue;
+      }
       if (s.hitboxes || (ship.protection > 0 && ship !== a.me))
         this.spheres.put(p, r, 11, 11, 11, s.hitboxes ? 0xaaff22 : 0x62ecff, 3);
       if (s.ai && ship.bot) this.segment(p, ship.nav, 0.6, 0xffe749);
+      const speed = ship.velocity.length();
+      hover(model, motion, speed, s, dt);
+      const target = sim.winner ? 0 : ship.reverseThrust || 0;
+      const rising = target > motion.reverse;
+      motion.reverse = T.MathUtils.damp(motion.reverse, target, rising ? 22 : 12, dt);
       if (!model.visible) continue;
-      const boost = ship.boosting,
-        speed = ship.velocity.length();
+      const boost = ship.boosting, orientation = model.quaternion;
       const far = p.distanceToSquared(rig.camera.position) > 1800 ** 2;
+      const reverse = s.reverseThrusters && s.reverseIntensity && s.reverseLength ? motion.reverse : 0;
+      if (reverse > 0.01 && model.children[0].visible) {
+        const ignition = rising ? (target - reverse) * reverse * s.flash : 0;
+        this.reverseJets(ship, model, reverse + ignition, s, a.animationTime, dt, far);
+      }
+      const rear = boost ? 1 : 1 - 0.9 * reverse;
       const heat = boost ? 1 : Math.min(1, speed / 240);
       const color = boost ? 0xff4811 : ship.rolling ? 0xd837ff : 0x36efff;
-      const length = (boost ? 25 : 1.6 + heat * 4.4) * s.trails;
+      const length = (boost ? 25 : 1.6 + heat * 4.4) * s.trails * rear;
       const flicker = 0.93 + 0.07 * Math.sin(a.animationTime * 76);
       if (length > 0)
         for (const side of [-1, 1]) {
@@ -207,23 +281,23 @@ export class ArenaEffects {
           const count = boost && !far ? 6 : 2;
           for (let i = 0; i < count; i++) {
             const f = i / count,
-              width = (1 - f * 0.88) * flicker;
+              width = (1 - f * 0.88) * flicker * Math.sqrt(rear);
             const depth = (length * flicker) / count;
             pos
               .set(side * 2.8, 0, 6 + (i + 0.5) * depth)
-              .applyQuaternion(r)
-              .add(p);
-            this.solid.put(pos, r, width, width, depth * 1.04, boost ? (f < 0.5 ? 0xffcf70 : 0xff460d) : 0x9dffff, 1.7);
-            this.glow.put(pos, r, 2.2 * width, 2.2 * width, depth * 1.18, color, 2.5);
-            this.glow.put(pos, r, 3.3 * width, 3.3 * width, depth * 1.26, color, 1.1);
+              .applyQuaternion(orientation)
+              .add(model.position);
+            this.solid.put(pos, orientation, width, width, depth * 1.04, boost ? (f < 0.5 ? 0xffcf70 : 0xff460d) : 0x9dffff, 1.7);
+            this.glow.put(pos, orientation, 2.2 * width, 2.2 * width, depth * 1.18, color, 2.5);
+            this.glow.put(pos, orientation, 3.3 * width, 3.3 * width, depth * 1.26, color, 1.1);
           }
-          if (!far && heat > 0.1 && dt > 0) {
+          if (!far && heat * rear > 0.1 && dt > 0) {
             pos
               .set(side * 2.8, 0, 7)
-              .applyQuaternion(r)
-              .add(p);
-            for (let i = 0; i < Math.floor(rand() + dt * (boost ? 145 : 42) * s.particles); i++) {
-              v.set((rand() - 0.5) * 5, (rand() - 0.5) * 5, 24 + rand() * 30).applyQuaternion(r);
+              .applyQuaternion(orientation)
+              .add(model.position);
+            for (let i = 0; i < Math.floor(rand() + dt * (boost ? 145 : 42) * s.particles * rear); i++) {
+              v.set((rand() - 0.5) * 5, (rand() - 0.5) * 5, 24 + rand() * 30).applyQuaternion(orientation);
               this.emit(
                 pos,
                 v,

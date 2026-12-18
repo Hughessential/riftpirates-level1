@@ -96,6 +96,7 @@ export function spawn(sim, s, initial) {
     refillDelay: 0,
     exhausted: false,
     boosting: false,
+    reverseThrust: 0,
     respawn: 0,
     cooldown: 0,
     secondaryCooldown: 0,

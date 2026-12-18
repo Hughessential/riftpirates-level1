@@ -236,10 +236,12 @@ await targetingSession(design, async ({ page, run, wait, renderer, browser }) =>
   }
   await button(2, true);
   await button(2, false);
-  await wait(() => a.me.lock === 1);
+  await wait(() => a.me.lock === 1 && a.targeting.frame.lockCount === 4);
   await button(1, true);
+  // A controller poll can fall between simulation ticks. Hold for one launch.
+  await wait(() => a.me.shots > 0);
   await button(1, false);
-  await wait(() => a.me.shots >= 4);
+  assert.equal(await run(() => a.me.shots), 4);
   await run(() => {
     pads.length = 0;
     a.configure({ pointerLock: true });
@@ -298,6 +300,30 @@ await targetingSession(design, async ({ page, run, wait, renderer, browser }) =>
   await run(() => drill('stationary', 52));
   const lock = await shot('06-locked');
   assert.ok(lock.lock === 1 && lock.state === 'LOCKED');
+  // Over the Talon's right fin and center hull, only part of the diamond
+  // should disappear. The projection, lock, and uncovered bore stay fixed.
+  assert.ok(await run(() => a.targeting.settings.shipOcclusion));
+  for (const offset of [[42, -35, -170.5], [-46, -300, -1109]]) {
+    await run((offset) => {
+      const target = a.sim.find(a.me.target);
+      target.position.fromArray(offset).add(a.me.position);
+      a.targeting.reset();
+      a.render(0);
+    }, offset);
+    const masked = await run(sampleFrame);
+    await run(() => {
+      a.targeting.settings.shipOcclusion = false;
+      a.render(0);
+    });
+    const full = await run(sampleFrame);
+    assert.deepEqual(masked.far, full.far);
+    assert.deepEqual(masked.near, full.near);
+    assert.equal(masked.lock, full.lock);
+    assert.ok(masked.valid && masked.colors.far.green > 0 && masked.colors.far.green < full.colors.far.green);
+    await run(() => {
+      a.targeting.settings.shipOcclusion = true;
+    });
+  }
   await run(() => drill('multi', 52));
   const multi = await shot('07-multi-lock');
   assert.equal(multi.lockCount, 4);

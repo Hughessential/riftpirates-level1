@@ -51,6 +51,8 @@ function thrust(s, input, c, unlimited) {
 
   const forward = s.boosting ? 1 : input.forward || 0;
   desired.set(input.strafe || 0, input.lift || 0, -forward).clampLength(0, 1);
+  // Cosmetic telemetry for local prediction and remote ship snapshots.
+  s.reverseThrust = input.brake ? 0 : Math.max(0, desired.z);
   desired.x *= c.strafe;
   desired.y *= c.strafe;
   desired.z *= forward < 0 ? c.reverse : 1;

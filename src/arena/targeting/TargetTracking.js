@@ -333,12 +333,9 @@ export class TargetTracking {
     c.restore();
   }
 
-  draw(hud, f, s) {
-    const c = hud.ctx,
-      { me, sim } = this.a;
-    const selected = f.target,
-      k = f.indicator;
-    this.obstacles(hud);
+  warnings(hud, f, s) {
+    if (!(s.incoming && f.threat) && !(s.offscreen && f.attacker)) return;
+    const c = hud.ctx, { sim } = this.a;
     c.save();
     c.globalAlpha = s.opacity;
     if (s.incoming && f.threat) {
@@ -351,6 +348,17 @@ export class TargetTracking {
       if (attacker && this.contacts.includes(attacker))
         this.edge(c, f, s, this.pin.project(attacker.position, f), f.hurtColor, 'hit', 'HIT');
     }
+    c.restore();
+  }
+
+  draw(hud, f, s) {
+    const c = hud.ctx,
+      { me, sim } = this.a;
+    const selected = f.target,
+      k = f.indicator;
+    this.obstacles(hud);
+    c.save();
+    c.globalAlpha = s.opacity;
     if (selected) {
       const status = this.status(f, s);
       if (s.telemetry) this.top(hud, f, s, status);
