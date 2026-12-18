@@ -1,6 +1,21 @@
 /** Approved, developer-maintained transmissions. See docs/announcements.md. */
 export const ANNOUNCEMENTS = [
   {
+    id: 'beta-campaign-targeting-and-crucible',
+    category: 'patch', published: true, status: 'released',
+    date: '2026-12-18', title: 'BETA: TARGETING & THE CRUCIBLE',
+    summary: 'New campaign sights make it easier to read where you’re aiming and where to lead a shot. Testing Grounds now includes The Crucible, an experimental 3D combat arena.',
+    highlights: [
+      'Campaign targeting now uses separate near and far sights with independent lead markers for enemies.',
+      'Testing Grounds has a live workspace with detachable panels, saved layouts, and controls you can adjust during flight.',
+      'The Crucible adds solo bot combat and free flight. Private matches use a separately hosted local or LAN server.',
+    ],
+    details: [
+      'Campaign sights share a centerline across both guns. Lead markers account for which gun fires next.',
+      'The Crucible includes in-flight settings, guided missile locks, reverse thrust, and targets that can be hidden behind solid cover.',
+    ],
+  },
+  {
     id: 'beta-transmission-console',
     category: 'patch', published: true, status: 'released',
     date: '2026-11-18', title: 'BETA: PATCHES & UPDATES',
