@@ -66,6 +66,7 @@ export class CollisionSystem {
         // nearer enemy cannot incorrectly protect that enemy from the shot.
         if (blockedBetween(g, from, end, hit.at)) {
           g.projectiles.killPlayerBolt(b, 'blocked');
+          g.hud?.sight?.shieldHit();
           Audio2.play('shield_break', 0.2, 1.6, 0.1);
           break;
         }
@@ -114,7 +115,10 @@ export class CollisionSystem {
         break;
       }
       if (b.active && !redirected) {
-        if (blockedBetween(g, from, end)) g.projectiles.killPlayerBolt(b, 'blocked');
+        if (blockedBetween(g, from, end)) {
+          g.hud?.sight?.shieldHit();
+          g.projectiles.killPlayerBolt(b, 'blocked');
+        }
         else { b.x = end.x; b.y = end.y; b.z = end.z; }
       }
       if (b.active) b.mesh?.position.set(b.x, b.y, b.z);

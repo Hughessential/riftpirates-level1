@@ -1,3 +1,4 @@
+import { CampaignTargetingHUD } from './CampaignTargetingHUD.js';
 import { P } from '../core/Palette.js';
 import { $, clamp } from '../core/Utils.js';
 import { weaponPowerSignature, primaryWeaponOutput } from '../config/weapons.js';
@@ -28,6 +29,7 @@ const noticeOptions = (options, fallback = HUD_NOTICE_DURATIONS.brief) => {
 export class HUD {
   constructor(game) {
     this.game = game;
+    this.sight = new CampaignTargetingHUD(game);
     this.el = {
       hud: $('hud'),
       hp: $('hpFill'),
@@ -130,6 +132,7 @@ export class HUD {
   }
 
   hide() {
+    this.sight.hide();
     this.el.hud.classList.add('hidden');
     // Toasts and banners live outside #hud so results/title can show controller
     // notices. Clear run-owned messages when the HUD leaves flight.
@@ -514,6 +517,7 @@ export class HUD {
   }
 
   reset() {
+    this.sight.hide();
     this.augmentFlash = 0;
     this.arsenal.classList.remove('installed');
     this.clearObjective();

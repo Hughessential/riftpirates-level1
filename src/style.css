@@ -39,6 +39,8 @@ body.labRunning #hud{width:100%;height:100%}
 body.labClean :is(#gameSurface,#bossIntro,#openingTutorial,.controllerHint,.controllerAudioHint,#labDesktop){visibility:hidden!important}
 body.labClean::after{display:none}
 body.labRunning #dmgLayer{zoom:1}
+#campaignSight{position:fixed;pointer-events:none;z-index:8}
+#campaignSight[hidden]{display:none}
 #gameCanvas{position:fixed;inset:0;width:100%;height:100%}
 canvas{display:block;
   /* the death sequence smears the whole render target */

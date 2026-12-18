@@ -1,4 +1,5 @@
-import { Mesh, MeshBasicMaterial, Vector3, Quaternion } from 'three';
+import { beginSight, HullMask } from '../targeting/SightSurface.js';
+import { Vector3, Quaternion } from 'three';
 import { weaponStats, leadPoint, hostile } from '../../shared/Weapons.js';
 import { activeRadius } from '../../shared/Flight.js';
 
@@ -199,32 +200,8 @@ export class ArenaHUD {
     const a = this.a;
     if (!a.targeting.settings.shipOcclusion) return;
     const model = a.effects.ships.get(a.id);
-    const hull = model?.children[0];
-    if (!model?.visible || !hull?.visible || !hull.material.visible) return;
-
-    if (!this.mask) {
-      this.mask = new Mesh(hull.geometry, new MeshBasicMaterial({ depthTest: false, depthWrite: false }));
-      this.mask.matrixAutoUpdate = false;
-    }
-    hull.updateWorldMatrix(true, false);
-    this.mask.geometry = hull.geometry;
-    this.mask.matrix.copy(hull.matrixWorld);
-    this.mask.matrixWorldNeedsUpdate = true;
-
-    const renderer = a.game.renderer, c = this.ctx;
-    const alpha = renderer.getClearAlpha();
-    c.save();
-    try {
-      renderer.setClearAlpha(0);
-      renderer.render(this.mask, a.rig.camera);
-      // Match the scaled game buffer to the HUD's independent pixel density.
-      c.resetTransform();
-      c.globalCompositeOperation = 'destination-out';
-      c.drawImage(renderer.domElement, 0, 0, this.canvas.width, this.canvas.height);
-    } finally {
-      renderer.setClearAlpha(alpha);
-      c.restore();
-    }
+    this.mask ??= new HullMask();
+    this.mask.apply(this, a.game.renderer, a.rig.camera, model?.children[0]);
   }
   legacySight(me, contacts) {
     const a = this.a,
@@ -312,34 +289,10 @@ export class ArenaHUD {
   draw(dt) {
     const a = this.a,
       { sim, settings: v, net: n, me } = a,
-      { width, height, x, y } = a.game.viewport,
-      canvas = this.canvas,
+      { width } = a.game.viewport,
       c = this.ctx;
-    const dpr = Math.min(2, devicePixelRatio);
-    const scale = Math.max(
-      0.46,
-      Math.min(width / 970, height / 575, (+document.documentElement.dataset.uiScale || 1.1) / 1.1),
-    );
-    this.deviceScale = scale * dpr;
-    const w = (this.w = width / scale),
-      h = (this.h = height / scale);
-    if (
-      canvas.width !== Math.round(width * dpr) ||
-      canvas.height !== Math.round(height * dpr) ||
-      width !== this.cssWidth ||
-      height !== this.cssHeight ||
-      x !== this.left ||
-      y !== this.top
-    ) {
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
-      Object.assign(canvas.style, { left: x + 'px', top: y + 'px', width: width + 'px', height: height + 'px' });
-      this.cssWidth = width;
-      this.cssHeight = height;
-      this.left = x;
-      this.top = y;
-    }
-    c.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
+    const scale = beginSight(this, a.game.viewport);
+    const { w, h } = this;
     c.clearRect(0, 0, w, h);
     if (a.clean) return;
     const now = performance.now(),

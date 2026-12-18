@@ -8,7 +8,6 @@ import { Input } from '../core/Input.js';
 import { EngineTrail } from '../effects/EngineTrail.js';
 import { UltraTeleport } from './UltraTeleport.js';
 import { BlackArmorEffect } from '../effects/BlackArmorEffect.js';
-import { BLACK_SURFACE_LAYER } from '../render/BlackSurfacePass.js';
 import { Audio2 } from '../core/AudioManager.js';
 import { clamp, lerp, rand, damp, TAU } from '../core/Utils.js';
 
@@ -88,43 +87,6 @@ export class Player {
     this.trail.position.set(0, -0.2, 4.5);
     this.group.add(this.trail);
 
-    // Flight reticle — a crisp flat sight line that stays readable without
-    // bloom. Aim/lock changes only its restrained solid color.
-    this.reticle = new THREE.Group();
-    const retMat = (opacity = 1) =>
-      new THREE.MeshBasicMaterial({
-        color: P.red,
-        transparent: true,
-        opacity,
-        side: THREE.DoubleSide,
-        depthTest: false,
-        depthWrite: false,
-      });
-    this.reticleRing = new THREE.Mesh(new THREE.RingGeometry(1.15, 1.45, 32), retMat(1));
-    this.reticleRing.renderOrder = 41;
-    // four crosshair ticks reaching in from the ring toward the center
-    this.reticleTicks = [];
-    for (const [rx, ry, w, h] of [
-      [0, 0.85, 0.14, 0.75],
-      [0, -0.85, 0.14, 0.75],
-      [0.85, 0, 0.75, 0.14],
-      [-0.85, 0, 0.75, 0.14],
-    ]) {
-      const tick = new THREE.Mesh(new THREE.PlaneGeometry(w, h), retMat(1));
-      tick.position.set(rx, ry, 0);
-      tick.renderOrder = 41;
-      this.reticleTicks.push(tick);
-      this.reticle.add(tick);
-    }
-    this.reticleDot = new THREE.Mesh(new THREE.CircleGeometry(.13, 16), retMat(1));
-    this.reticleDot.renderOrder = 42;
-    this.reticle.add(this.reticleRing, this.reticleDot);
-    this.reticle.position.set(0, 0.05, -26);
-    this.reticle.visible = false;
-    this.group.add(this.reticle);
-    // The ultra's post-bloom opaque redraw must not paint over the aiming UI.
-    // Transparent reticle meshes render last on this layer with depth disabled.
-    this.reticle.traverse(object => { if (object.isMesh) object.layers.enable(BLACK_SURFACE_LAYER); });
     this.reticleLock = false;
     this._boostVisual = 0;
     this._brakeVisual = 0;
@@ -227,9 +189,7 @@ export class Player {
     this.group.scale.set(1, 1, 1);
     this.shieldMesh.material.opacity = 0;
     this.frozen = false;
-    this.reticle.visible = false;
     this.reticleLock = false;
-    this.reticle.scale.setScalar(1);
     this._boostVisual = 0;
     this._brakeVisual = 0;
   }
@@ -309,10 +269,6 @@ export class Player {
       this.blackArmorEffect.cancel();
     }
     this.blackArmorCooldown = 0;
-  }
-
-  setReticleActive(active) {
-    this.reticle.visible = Boolean(active && this.alive && this.group.visible);
   }
 
   cancelUltraTeleport() {
@@ -510,13 +466,6 @@ export class Player {
       this.shieldMesh.rotation.y += dt * 0.9;
       this.shieldMesh.rotation.x += dt * 0.4;
     }
-
-    // ---- aim reticle ----
-    const col = this.reticleLock ? P.gold : P.red;
-    this.reticleRing.material.color.set(col);
-    this.reticleDot.material.color.set(col);
-    for (const t of this.reticleTicks) t.material.color.set(col);
-    this.reticle.scale.setScalar(1);
 
     // ---- visuals ----
     this._boostVisual = THREE.MathUtils.damp(this._boostVisual, this.boosting ? 1 : 0, 18, dt);

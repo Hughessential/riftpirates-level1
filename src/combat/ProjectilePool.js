@@ -1,3 +1,4 @@
+import { BOLT_LIFE, outsidePlayerRange } from './PrimaryTrajectory.js';
 import * as THREE from 'three';
 import { P } from '../core/Palette.js';
 import { PROJECTILE_BUDGET, WEAPON_STYLES, PROJECTILE_PARTS, projectileAppearance } from '../config/weapons.js';
@@ -65,7 +66,7 @@ export class ProjectilePool {
 
   firePlayer({ x, y, z = 0, tx = x, ty = y, tz = -90, speed = 105, damage = 18, crit = false,
     weapon = 'pulse', color, pierce = 0, splash = 0, homing = 0, target = null,
-    procDepth = 0, ricochetsRemaining = 0, life = 2.6, radius, visual = null, rank = 1, power = 0 } = {}) {
+    procDepth = 0, ricochetsRemaining = 0, life = BOLT_LIFE, radius, visual = null, rank = 1, power = 0 } = {}) {
     const style = WEAPON_STYLES[weapon] || WEAPON_STYLES.pulse;
     const speedScale = this.testing?.getTuning('playerProjectileSpeed') ?? 1;
     const lifeScale = this.testing?.getTuning('playerProjectileLife') ?? 1;
@@ -152,7 +153,7 @@ export class ProjectilePool {
       o.age += dt;
       if (o.homing > 0) this._guide(o, dt, game?.targets);
       o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt; o.life -= dt;
-      if (o.life <= 0 || o.z < -155 || o.z > 30 || Math.abs(o.x) > 95 || Math.abs(o.y) > 70) {
+      if (o.life <= 0 || outsidePlayerRange(o)) {
         this.killPlayerBolt(o, o.life <= 0 ? 'expired' : 'out-of-bounds'); continue;
       }
       this._write(o);

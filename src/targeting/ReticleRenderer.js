@@ -294,9 +294,11 @@ export class ReticleRenderer {
       ? s.shieldColor
       : h.type === 'critical'
         ? s.criticalColor
-        : h.type === 'hit'
-          ? s.white
-          : s.hullColor;
+        : h.type === 'weakpoint'
+          ? s.alignedColor
+          : h.type === 'hit'
+            ? s.white
+            : s.hullColor;
     c.save();
     this.at(c, f.near, f, s);
     c.globalAlpha *= Math.min(1, impact * (1 - k * k));

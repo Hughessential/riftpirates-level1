@@ -1,10 +1,10 @@
 import { targetingDefaults } from './TargetingConfig.js';
 import { TargetScenarios } from './TargetScenarios.js';
 import { TargetTracking } from './TargetTracking.js';
-import { ReticleRenderer } from './ReticleRenderer.js';
+import { ReticleRenderer } from '../../targeting/ReticleRenderer.js';
 import { ReticleMotion } from './ReticleMotion.js';
 import { TargetingAudio } from './TargetingAudio.js';
-import { TargetingFeedback } from './TargetingFeedback.js';
+import { TargetingFeedback } from '../../targeting/TargetingFeedback.js';
 import { debugDraw, diagnostics, preview } from './TargetingStudy.js';
 
 // The only bridge from arena events and simulation snapshots to presentation.

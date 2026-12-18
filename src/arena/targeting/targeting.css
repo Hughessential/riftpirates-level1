@@ -1,4 +1,4 @@
-.crDesktop .tgDev {
+:is(.crDesktop, .labPage) .tgDev {
   --lime: #b4ff51;
   font-variant-numeric: tabular-nums;
 }
@@ -13,22 +13,22 @@
   margin: 6px 0;
   min-width: 0;
 }
-.crDesktop .tgHead strong {
+:is(.crDesktop, .labPage) .tgHead strong {
   flex: 1;
   color: #effff5;
   font: bold 13px system-ui;
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
-.crDesktop .tgHead button,
+:is(.crDesktop, .labPage) .tgHead button,
 .crDesktop .tgIndex button {
   padding-inline: 6px;
 }
-.crDesktop .tgChoice select,
+:is(.crDesktop, .labPage) .tgChoice select,
 .crDesktop .tgIndex select {
   flex: 1;
 }
-.crDesktop .tgChoice > span {
+:is(.crDesktop, .labPage) .tgChoice > span {
   color: #9fb7c8;
   font-weight: 600;
 }
@@ -41,62 +41,62 @@
   background: var(--lime);
   border-color: var(--lime);
 }
-.crDesktop .tgDev details {
+:is(.crDesktop, .labPage) .tgDev details {
   border-color: #26374b;
   margin-bottom: 5px;
 }
 .tgDev details[open] {
   background: linear-gradient(150deg, #142637, #0c141f 160px);
 }
-.crDesktop .tgDev summary {
+:is(.crDesktop, .labPage) .tgDev summary {
   color: #def4ff;
   padding: 10px 0;
 }
-.crDesktop .tgDev summary span {
+:is(.crDesktop, .labPage) .tgDev summary span {
   color: var(--lime);
   font:
     700 11px ui-monospace,
     monospace;
   margin-inline: 5px 10px;
 }
-.crDesktop .tgDev summary::marker {
+:is(.crDesktop, .labPage) .tgDev summary::marker {
   color: #6589a3;
 }
-.crDesktop .tgDev details[open] > summary {
+:is(.crDesktop, .labPage) .tgDev details[open] > summary {
   border-bottom: 1px solid #2a4555;
   margin-bottom: 8px;
 }
-.crDesktop .tgDev :is(.tgStatus, .labHint) {
+:is(.crDesktop, .labPage) .tgDev :is(.tgStatus, .labHint) {
   margin: 8px 0;
   color: #adc2d5;
   font: 12px/1.45 system-ui;
 }
-.crDesktop .tgRow {
+:is(.crDesktop, .labPage) .tgRow {
   border-inline-start: 2px solid transparent;
   padding: 2px 0 2px 6px;
   min-height: 28px;
   color: #d8e7f1;
 }
-.crDesktop .tgRow > span {
+:is(.crDesktop, .labPage) .tgRow > span {
   margin-right: auto;
   flex: 0 1 42%;
   line-height: 1.2;
 }
-.crDesktop .tgRow :is(input[type='text'], input[type='number']) {
+:is(.crDesktop, .labPage) .tgRow :is(input[type='text'], input[type='number']) {
   width: 72px;
   padding-inline: 3px;
   font:
     11px ui-monospace,
     monospace;
 }
-.crDesktop .tgRow input[type='color'] {
+:is(.crDesktop, .labPage) .tgRow input[type='color'] {
   width: 34px;
   padding: 1px;
 }
-.crDesktop .tgRow select {
+:is(.crDesktop, .labPage) .tgRow select {
   width: 45%;
 }
-.crDesktop .tgRow button {
+:is(.crDesktop, .labPage) .tgRow button {
   color: #91a9b8;
   font-size: 13px;
   padding: 0;
@@ -105,13 +105,13 @@
   background: transparent;
   border-color: transparent;
 }
-.crDesktop .tgRow.tgEdited {
+:is(.crDesktop, .labPage) .tgRow.tgEdited {
   border-color: #aaf13a;
 }
-.crDesktop .tgRow.tgEdited button {
+:is(.crDesktop, .labPage) .tgRow.tgEdited button {
   color: var(--lime);
 }
-.crDesktop .tgRow [aria-invalid='true'] {
+:is(.crDesktop, .labPage) .tgRow [aria-invalid='true'] {
   border-color: #ff605a;
 }
 .crDesktop .tgSolo {
@@ -130,7 +130,7 @@
 .crDesktop .tgSolo[disabled] {
   opacity: 0.55;
 }
-.crDesktop .tgDev :is([data-tg-reset], [data-tg-rules-reset], [data-tg-action='reset']) {
+:is(.crDesktop, .labPage) .tgDev :is([data-tg-reset], [data-tg-rules-reset], [data-tg-action='reset']) {
   width: 100%;
   margin-block: 6px 9px;
 }
@@ -172,20 +172,20 @@
   padding-inline: 6px;
 }
 @container (max-width: 350px) {
-  .crDesktop .tgRow {
+  :is(.crDesktop, .labPage) .tgRow {
     gap: 3px;
     padding-left: 1px;
   }
-  .crDesktop .tgRow > span {
+  :is(.crDesktop, .labPage) .tgRow > span {
     flex-basis: 37%;
   }
-  .crDesktop .tgRow input[type='number'] {
+  :is(.crDesktop, .labPage) .tgRow input[type='number'] {
     width: 59px;
   }
   .crDesktop .tgSolo {
     padding-inline: 3px;
   }
-  .crDesktop .tgHead {
+  :is(.crDesktop, .labPage) .tgHead {
     flex-wrap: wrap;
   }
 }

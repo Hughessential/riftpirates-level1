@@ -195,7 +195,7 @@ export class TestingGrounds {
     this.game.arena?.dispose();
     this.inspector.reset();
     this.game.player.labFrozen = false;
-    this.game.player.reticle.position.set(0,.05,-26);
+    this.game.hud.sight.resetSettings();
     Input.lab = null;
     this.session = null;
     this.clean = this.padMenu = this.minimized = false;
@@ -316,7 +316,8 @@ export class TestingGrounds {
     return this.ray.ray;
   }
 
-  aimPoint() {
+  aimPoint(contact) {
+    if (contact) contact.current = null;
     const { x,y } = Input.aimPoint;
     const ray = this.rayAt(x,y);
     if (ray.direction.z >= -.05) return null;
@@ -324,7 +325,7 @@ export class TestingGrounds {
     for (const target of this.game.targets) {
       if (!target.alive || !target.targetable) continue;
       const d = ray.distanceSqToPoint(target.pos);
-      if (d < target.radius ** 2 && d < closest) { z = target.pos.z; closest = d; }
+      if (d < target.radius ** 2 && d < closest) { z = target.pos.z; closest = d; if (contact) contact.current = target; }
     }
     return ray.at((z-ray.origin.z)/ray.direction.z,this.mouseTarget);
   }
@@ -334,6 +335,7 @@ export class TestingGrounds {
     this.experiments.remember();
     this.settings = defaults();
     this.colors = {};
+    this.game.hud.sight.resetSettings();
     this._applyTuning(tuningDefaults());
     Input.releaseDesktop();
     Input.blockMenuCarryover();

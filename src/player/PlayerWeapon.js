@@ -1,3 +1,4 @@
+import { primaryAim, MUZZLE_X, MUZZLE_Y, MUZZLE_Z } from '../combat/PrimaryTrajectory.js';
 import * as THREE from 'three';
 import { Audio2 } from '../core/AudioManager.js';
 import { Input } from '../core/Input.js';
@@ -119,11 +120,11 @@ export class PlayerWeapon {
     const crit = chance(Math.min(1,s.criticalChance + mark.chance + (ctx.testing?.getTuning('criticalChance', 0) ?? 0)));
     if (crit) damage *= (s.criticalMultiplier + mark.multiplier) * (ctx.testing?.getTuning('criticalDamage') ?? 1);
     const cursor = Input.mouseFire && ctx.testing?.active ? ctx.testing.aimPoint() : null;
-    const t = cursor || (target?.pos && target.pos.z < -2 ? target.pos : { x: p.x, y: p.y + .05, z: -90 });
+    const t = primaryAim(p, target, cursor, {});
     this.muzzle *= -1; this.shots++;
     const showcase = this.pendingShowcase;
     this.pendingShowcase = null;
-    const base = { y: p.y + .05, z: -1.6, tx: t.x, ty: t.y, tz: t.z,
+    const base = { y: p.y + MUZZLE_Y, z: MUZZLE_Z, tx: t.x, ty: t.y, tz: t.z,
       speed: s.projectileSpeed, damage, crit, ricochetsRemaining: rank(s, 'ricochet'), procDepth: 0 };
     const appearance = (weapon) => projectileAppearance(weapon, {
       rank: weapon === 'pulse' ? 1 + this.signature.stacks : rank(s, WEAPON_AUGMENTS[weapon]) || 1,
@@ -162,7 +163,7 @@ export class PlayerWeapon {
     let primary;
     for (let i = 0; i < count; i++) {
       const offset = (i - (count - 1) / 2) * (lab?.getTuning('spread') ?? 1);
-      const shot = emit(charged ? 'capacitor' : 'pulse', { x: p.x + this.muzzle * 1.15,
+      const shot = emit(charged ? 'capacitor' : 'pulse', { x: p.x + this.muzzle * MUZZLE_X,
         tx: t.x + offset * Math.abs(t.z) / 30,
         damage: damage * (charged ? 1 + kinetic * 2.5 : 1),
         pierce: (charged ? 1 + kinetic : 0) + (lab?.getTuning('pierce', 0) ?? 0),

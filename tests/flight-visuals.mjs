@@ -69,20 +69,12 @@ assert.notDeepEqual(approach.energyMaterial.color.toArray(), guideBefore,
 
 const fx = { explode() {}, jet() {} };
 const player = new Player(new THREE.Scene(), fx);
-assert.equal(player.reticle.children.some(child => child.isSprite), false,
-  'The reticle contains no additive glow sprites');
-assert.ok(player.reticle.children.every(child => child.material?.blending === THREE.NormalBlending),
-  'Every reticle element uses flat normal blending');
-player.setReticleActive(true);
-assert.equal(player.reticle.visible, true, 'The flight reticle can remain visible without aim input');
-player.reticle.scale.setScalar(1.3);
-player.update(1 / 60, { hazards: [], time: 1 });
-assert.equal(player.reticle.scale.x, 1, 'The reticle never idle-pulses');
+assert.equal(player.reticle, undefined, 'No old crosshair meshes on the player');
+assert.equal(player.reticleRing, undefined);
 player.reticleLock = true;
-player.update(1 / 60, { hazards: [], time: 2 });
-assert.equal(player.reticleRing.material.color.getHex(), new THREE.Color(P.gold).getHex(),
-  'Lock-on uses the restrained flat gold confirmation');
-player.setReticleActive(false);
-assert.equal(player.reticle.visible, false, 'Non-flight screens can hide the reticle immediately');
+player.update(1 / 60, { hazards: [], time: 1 });
+assert.equal(player.reticleLock, true, 'Presentation cannot rewrite the weapon lock');
+player.reset(player.stats);
+assert.equal(player.reticleLock, false);
 
-console.log('PASS: compact cyan normal exhaust, long hot boost wake, pink cut-thrust plume, orange lane guides, bounded pooling, and an always-ready flat reticle.');
+console.log('PASS: normal exhaust, boost and brake effects, lane guides, bounded pooling and no legacy player sight.');

@@ -23,13 +23,13 @@ try {
     g.director.go(STATE.TRAVERSAL_1);
     g.player.frozen = false;
   });
-  await page.waitForFunction(() => window.RIFT.player.reticle.visible, { timeout: 10000 });
+  await page.waitForFunction(() => window.RIFT.hud.sight.frame.ready, { timeout: 10000 });
   const flight = await page.evaluate(() => {
     const g = window.RIFT;
     return {
-      visible: g.player.reticle.visible,
-      hasGlow: g.player.reticle.children.some(child => child.isSprite),
-      scale: g.player.reticle.scale.x,
+      visible: !g.hud.sight.canvas.hidden,
+      hasGlow: g.hud.sight.settings.glow,
+      scale: g.hud.sight.settings.scale,
       activeTrail: g.player.exhaust.activeCount,
     };
   });
@@ -110,8 +110,8 @@ try {
     g.testing.panelOpen = false;
     const sample = state => {
       g.director.state = state;
-      g.player.setReticleActive(g._reticleShouldBeActive());
-      return g.player.reticle.visible;
+      g.renderFrame(0);
+      return !g.hud.sight.canvas.hidden;
     };
     return {
       traversal: sample(STATE.TRAVERSAL_1), combat: sample(STATE.TOWER_2_COMBAT),
@@ -168,13 +168,13 @@ try {
   { timeout: 5000 });
 
   await page.evaluate(() => RIFT.togglePause());
-  await page.waitForFunction(() => !window.RIFT.player.reticle.visible);
-  assert.equal(await page.evaluate(() => RIFT.player.reticle.visible), false, 'Pause hides the flight sight');
+  await page.waitForFunction(() => !window.RIFT.hud.sight.frame.ready);
+  assert.equal(await page.evaluate(() => !RIFT.hud.sight.canvas.hidden), false, 'Pause hides the flight sight');
   await page.evaluate(() => RIFT.togglePause());
-  await page.waitForFunction(() => window.RIFT.player.reticle.visible);
-  assert.equal(await page.evaluate(() => RIFT.player.reticle.scale.x), 1, 'Resume restores the flat non-pulsing sight');
+  await page.waitForFunction(() => window.RIFT.hud.sight.frame.ready);
+  assert.equal(await page.evaluate(() => RIFT.hud.sight.settings.scale), 1, 'Resume restores the approved sight scale');
 
-  console.log('PASS: real browser shows flat always-on flight sight, pause hiding, hot boost ignition and deep-purple/pink cut-thrust feedback.');
+  console.log('PASS: real browser shows dual always-on flight sight, pause hiding, hot boost ignition and deep-purple/pink cut-thrust feedback.');
 } finally {
   await browser.close();
 }

@@ -84,6 +84,7 @@ export class InnerCitadelTower extends TowerEncounter {
     if ((name === 'shieldGenA' || name === 'shieldGenB') && !this.shieldsDown) {
       if (!this.isModuleAlive('shieldGenA') && !this.isModuleAlive('shieldGenB')) {
         this.shieldsDown = true;
+        this.game.hud.sight?.shieldHit(true);
         this.core.damageScale = 1;
         this.parts.shieldDome.visible = false;
         Audio2.play('shield_break', 1, 0.8);

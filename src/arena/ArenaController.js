@@ -65,6 +65,7 @@ export class ArenaController {
   }
   enter() {
     const g = this.game;
+    g.hud.sight.hide();
     this.previousInput = Input._enabled;
     Input.enabled = false;
     Input.reset();

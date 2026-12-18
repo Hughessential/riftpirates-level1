@@ -1,3 +1,4 @@
+import { CampaignTargetingPanel } from './CampaignTargetingPanel.js';
 import { TUNING_BY_KEY, TUNING_SCHEMA, tuningMax, timing } from '../core/TuningRegistry.js';
 import { Input, isTextEntry } from '../core/Input.js';
 import { cameras } from '../core/TestingInspector.js';
@@ -11,7 +12,7 @@ const check = (k,label,attr = 'setting') => `<label class="labCheck"><input type
 const head = (text,aside = '') => `<div class="labSectionHead"><h3>${text}</h3>${aside}</div>`;
 const hint = text => `<p class="labHint">${text}</p>`;
 const group = html => `<div class="labControlRow">${html}</div>`;
-const sections = { quick:'Quick tuning',weapons:'Weapons',projectiles:'Projectiles',movement:'Movement',enemy:'Enemies',
+const sections = { quick:'Quick tuning',weapons:'Weapons',targeting:'Targeting',projectiles:'Projectiles',movement:'Movement',enemy:'Enemies',
   visual:'Graphics',combat:'Combat',flight:'Flight',performance:'Performance',stats:'Ship stats',camera:'Camera',
   inspector:'Inspector',network:'Network',workspace:'Workspace',keys:'Shortcuts' };
 const actionNames = { pause:'Play / pause',step:'One tick',speed:'Speed',godMode:'God mode',infiniteBoost:'Infinite boost',
@@ -165,6 +166,7 @@ export class WorkspaceControls {
         page(id).lastElementChild.append(tuningRow(item));
       }
     }
+    this.targeting = new CampaignTargetingPanel(page('targeting'), this.t.game.hud.sight);
     page('camera').innerHTML = head('Developer camera',btn('game','Return to pilot'))+
       group(`<select id="labCamera" aria-label="Camera mode">${Object.entries(cameras).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select>`+btn('clean','Clean view'))+
       hint('Free flight uses WASD, Q / E for height and drag to look. Drag to orbit. Scroll to move or zoom. Shift H restores the UI.')+
@@ -373,7 +375,7 @@ export class WorkspaceControls {
       if (el.hasAttribute('data-precise') && el.value) t.setSetting('timeScale',Number(el.value));
       if (d.camera) { t.inspector[d.camera] = Number(el.value); this.camera(); }
       if (d.pref) this.preferences();
-      if (el.type === 'color') this.color(el);
+      if (el.type === 'color' && el.parentNode.dataset.color) this.color(el);
     });
     root.addEventListener('change',e => {
       const el = e.target, d = el.dataset;
@@ -518,7 +520,6 @@ export class WorkspaceControls {
   capture() {
     const g = this.t.game, clean = this.t.clean;
     this.t.clean = true;
-    g.player.setReticleActive(false);
     try {
       g.renderFrame(0);
       const a = document.createElement('a');
@@ -580,6 +581,7 @@ export class WorkspaceControls {
   }
   sync() {
     const t = this.t, s = t.settings, root = this.root;
+    if (this.targeting.selector.value !== t.game.hud.sight.preset) this.targeting.sync();
     this.preferences();
     this.$('Behavior').value = s.behavior;
     for (const el of root.querySelectorAll('[data-setting]')) el.checked = s[el.dataset.setting];
@@ -631,6 +633,7 @@ export class WorkspaceControls {
       const k = el.dataset.field;
       setValue(el,+(k === 'xp' ? g.xp.xp : g.player[k]).toFixed(1));
     }
+    if (visiblePage('targeting')) this.targeting.sample();
     if (visiblePage('stats')) {
       const rows = t.experiments.stats(), body = $('Page-stats').querySelector('tbody');
       if (!body.children.length) for (const row of rows) {

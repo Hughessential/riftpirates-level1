@@ -91,6 +91,7 @@ export class AugmentEffects {
     const vulnerable = (target.cosmicVulnerableUntil || 0) > (this.cosmic?.time || 0) && target.damageScale >= 1;
     try {
       const dealt = target.damage(Math.min(1e12, amount * (vulnerable ? 1.3 : 1)), crit);
+      this.game.hud?.sight?.impact(target, dealt, crit, secondary);
       if (this.game.testing?.active) this.game.testing.metrics?.damage(target,dealt);
       return dealt;
     }

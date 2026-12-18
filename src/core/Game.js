@@ -65,6 +65,7 @@ export class Game {
       antialias: false,
       powerPreference: 'high-performance',
     });
+    this.viewport = { x: 0, y: 0, width: innerWidth, height: innerHeight };
     this.display = displayMetrics(innerWidth, innerHeight, devicePixelRatio, this.renderer.capabilities.maxTextureSize);
     this.adaptiveResolution = new AdaptiveResolution();
     applyDisplayLayout(this.display);
@@ -158,6 +159,9 @@ export class Game {
     this.xp = new XPSystem(this);
 
     this.hud = new HUD(this);
+    // Cinematic passes can temporarily suppress the new sight through
+    // player.reticle.visible without adding anything to the ship's meshes.
+    this.player.reticle = this.hud.sight;
     this.upgradeScreen = new UpgradeScreen(this);
     this.resultsScreen = new ResultsScreen(this);
     this.death = new DeathSequence(this.scene, this);
@@ -293,21 +297,25 @@ export class Game {
     if (this._watchedDensity !== (devicePixelRatio || 1)) this._resize();
     this._updateLighting(dt);
     this.presentation.blackSurfacePass.enabled = (this.ultraUltimate?.effect?.fade || 0) > 0;
-    if (!this.testing.developer) return this.presentation.render(dt);
+    if (!this.testing.developer) return this._renderWorld(dt);
     const t = this.testing;
     t.inspector.update(Math.min(.1,this.realDt || 0));
     if (t.clean) t.gizmos.hide();
     else t.gizmos.update(this,t.settings);
-    if (Input.mouseFire && Input.aimPoint && !t.cameraActive && t.active) {
-      const point = t.aimPoint();
-      if (point) this.player.reticle.position.copy(this.player.group.worldToLocal(point));
-    } else this.player.reticle.position.set(0,.05,-26);
     this.damageNumbers.update(0);
     const info = this.renderer.info;
     const auto = info.autoReset;
     info.autoReset = false;
     info.reset();
-    try { this.presentation.render(dt); } finally { info.autoReset = auto; }
+    try { this._renderWorld(dt); } finally { info.autoReset = auto; }
+  }
+
+  _renderWorld(dt) {
+    // Project after the final camera update. The silhouette borrows the
+    // backbuffer before the normal scene, bloom and Ultra passes overwrite it.
+    if (this._reticleShouldBeActive()) this.hud.sight.draw(dt);
+    else this.hud.sight.hide();
+    this.presentation.render(dt);
   }
 
   /** Cross-fades the whole arena into each objective's identity color. */
@@ -458,6 +466,7 @@ export class Game {
   // ------------------------------------------------------------------- run flow
 
   prepareTitle() {
+    this.hud.sight.hide();
     this.ultraUltimate.reset();
     this.tutorial?.stop();
     if (this.adaptiveResolution.restore()) this._resize();
@@ -672,7 +681,7 @@ export class Game {
   // ------------------------------------------------------------------- update
 
   _reticleShouldBeActive() {
-    return !document.hidden && this.running && !this.paused && this.player.alive && !this.player.frozen &&
+    return !document.hidden && this.running && !this.paused && this.player.alive && this.player.group.visible && !this.player.frozen &&
       !this._terminalOutcome && !this.death.active && COMBAT_STATES.has(this.director.state) &&
       !this.director.intro.active && !this.director.inUpgrade && !this.upgradeScreen.open &&
       !this.upgradeScreen.closing && !this.testing.simulationPaused && !this.testing.cameraActive && !this.testing.clean;
@@ -683,11 +692,8 @@ export class Game {
     // Audio and authored VFX retain real-time cadence when gameplay dt is capped.
     this.realDt = presentationDt;
     this._presentationDt = Math.max(0, Number.isFinite(presentationDt) ? presentationDt : rawDt);
-    // The flat sight is persistent only during live, controllable flight.
-    // Central ownership hides it immediately on pauses, shops, cinematics,
-    // death/results, title screens and inspection cameras.
-    this.player?.setReticleActive(this._reticleShouldBeActive());
     if (document.hidden) {
+      this.hud.sight.hide();
       this.adaptiveResolution.update(rawDt, false);
       this.syncMusicPause();
       return;

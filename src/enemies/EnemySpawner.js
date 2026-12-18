@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { P, DEBRIS } from '../core/Palette.js';
 import { buildVoxels, glowSprite } from '../render/VoxelBuilder.js';
 import { createImportedModel } from '../render/ImportedAssets.js';
+import { formations } from './Formation.js';
 import { ENEMY_TYPES } from './EnemyTypes.js';
 import { Target, PRIORITY } from '../combat/Target.js';
 import { Audio2 } from '../core/AudioManager.js';
@@ -206,34 +207,19 @@ class Enemy {
       }
     } else switch (lab?.settings?.behavior || t.behavior) {
       case 'intercept': {
-        // Imported recon craft fly a banking figure-eight toward the player's
-        // lane, then peel out. Their noses stay forward instead of drone-spinning.
-        const tx = clamp(p.x * 0.6 + Math.sin(this.phase * 1.5) * 10, ARENA.minX + 3, ARENA.maxX - 3);
-        const ty = clamp(p.y * 0.4 + 3 + Math.sin(this.phase * 2.1) * 4, -5, 11);
-        const oldX = this.x;
-        this.x = damp(this.x, tx, 1.2, dt);
-        this.y = damp(this.y, ty, 1.1, dt);
-        this.z = damp(this.z, this.fz + Math.sin(this.phase * 0.85) * 7, 1.4, dt);
+        formations.intercept(this, p, dt);
         this.mesh.rotation.z = damp(this.mesh.rotation.z, clamp((this.x - oldX) / Math.max(dt, 0.001) * -0.028, -0.38, 0.38), 5, dt);
         this.mesh.rotation.y = Math.sin(this.phase * 1.5) * 0.12;
         this.mesh.rotation.x = Math.cos(this.phase * 2.1) * 0.08;
         break;
       }
       case 'dive': {
-        // fast scout: closes toward the player, weaving
-        const tx = p.x + Math.sin(this.phase * 1.4) * 6;
-        const ty = p.y + Math.cos(this.phase * 1.1) * 4;
-        this.x = damp(this.x, tx, 1.1, dt);
-        this.y = damp(this.y, ty, 0.9, dt);
-        this.z = damp(this.z, this.fz, 1.4, dt);
+        formations.dive(this, p, dt);
         this.mesh.rotation.y += dt * 3;
         break;
       }
       case 'hold': {
-        // fly to the formation point and hover there
-        this.x = damp(this.x, this.fx + Math.sin(this.phase * 0.8) * 2, 1.6, dt);
-        this.y = damp(this.y, this.fy + Math.cos(this.phase * 0.6) * 1.5, 1.4, dt);
-        this.z = damp(this.z, this.fz, 1.8, dt);
+        formations.hold(this, p, dt);
         this.repositionT -= dt;
         if (this.repositionT <= 0) {
           this.repositionT = rand(3.5, 6.5);
@@ -243,13 +229,7 @@ class Enemy {
         break;
       }
       case 'strafe': {
-        // elite: holds range and slides laterally, reversing at the arena edge
-        this.fx += this.strafeDir * t.speed * dt;
-        if (this.fx > ARENA.maxX - 3 || this.fx < ARENA.minX + 3) this.strafeDir *= -1;
-        this.fx = clamp(this.fx, ARENA.minX + 3, ARENA.maxX - 3);
-        this.x = damp(this.x, this.fx, 2.4, dt);
-        this.y = damp(this.y, this.fy + Math.sin(this.phase * 1.3) * 2.5, 1.6, dt);
-        this.z = damp(this.z, this.fz, 1.8, dt);
+        formations.strafe(this, p, dt);
         this.mesh.rotation.z = -this.strafeDir * 0.25;
         break;
       }

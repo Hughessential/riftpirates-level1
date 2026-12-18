@@ -14,7 +14,7 @@ function fixture(stats={}){
     stats:{...BASE_STATS(),...stats},heal(n){this.health=Math.min(this.stats.maxHealth,this.health+n);}};
   const g={scene:new THREE.Scene(),player:p,targets:[],projectileBlockers:[],enemies:{active:[]},
     heat:{multiplier:1,onDealDamage(){}},fx:{explode(){}},damageNumbers:{spawn(){}},
-    director:{state:'TRAVERSAL_1',inCombat:true},targeting:{current:null},testing:{active:false},
+    director:{state:'TRAVERSAL_1',inCombat:true},targeting:{current:null},testing:{active:false,getTuning:(_,fallback=1)=>fallback},
     projectiles:{player:[],enemy:[],firePlayer(b){const o={...b,active:true,hitTargets:new Set()};shots.push(o);return o;},
       killEnemyBolt(b){b.active=false;},clearEnemyNear(){}},
   };

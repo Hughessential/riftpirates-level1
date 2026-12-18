@@ -112,6 +112,7 @@ export class InhibitorEncounter extends TowerEncounter {
   _destabilise() {
     const g = this.game;
     this.shieldsUp = false;
+    g.hud.sight?.shieldHit(true);
     this.overloading = true;
     this.overloadT = this.config.overloadWindow;
 

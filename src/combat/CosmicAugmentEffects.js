@@ -4,6 +4,7 @@ import { Input } from '../core/Input.js';
 import { cosmicRank, cosmicAmplification } from '../systems/CosmicAugments.js';
 import { projectileAppearance } from '../config/weapons.js';
 
+const MARK_TIME = .4;
 const TEAL = '#2affdc', VIOLET = '#ad42ff', PINK = '#ff58e0';
 const point = p => ({ x: p.x || 0, y: p.y || 0, z: p.z || 0 });
 const dist = (a,b) => Math.hypot(a.x-b.x,a.y-b.y,(a.z||0)-(b.z||0));
@@ -91,7 +92,11 @@ export class CosmicAugmentEffects {
     if (target!==this.locked) { this.locked=target; this.lockT=0; }
     if (!target?.alive || !target.targetable || !this.rank('predatorsGaze')) return;
     this.lockT+=dt;
-    if (this.lockT>=.4) this.marks.set(target,this.time+4);
+    if (this.lockT>=MARK_TIME) this.marks.set(target,this.time+4);
+  }
+  markProgress(target) {
+    if (!target || target !== this.locked || !this.rank('predatorsGaze')) return null;
+    return (this.marks.get(target) || 0) > this.time ? 1 : Math.min(1, this.lockT / MARK_TIME);
   }
   critBonus(target) {
     const r=this.rank('predatorsGaze');

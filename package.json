@@ -57,6 +57,9 @@
     "test:targeting:browser": "node tests/targeting-browser.mjs && node tests/targeting-settings.mjs --browser",
     "test:targeting:webkit": "node tests/targeting-webkit.mjs",
     "test:targeting:perf": "node tests/targeting-performance.mjs",
+    "test:campaign-targeting": "node tests/campaign-targeting.mjs && node tests/campaign-targeting-browser.mjs",
+    "test:campaign-targeting:perf": "node tests/campaign-targeting-performance.mjs",
+    "shots:campaign-targeting": "node tests/campaign-targeting-browser.mjs --shots",
     "shots:targeting": "node tests/targeting-browser.mjs --shots",
     "shots:arena": "node tests/crucible-browser.mjs --shots"
   },

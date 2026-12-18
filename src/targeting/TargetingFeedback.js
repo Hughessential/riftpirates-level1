@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 
-const priorities = { hit: 0, hull: 1, shield: 2, break: 3, critical: 4, kill: 5 };
+const priorities = { hit: 0, hull: 1, weakpoint: 2, shield: 2, break: 3, critical: 4, kill: 5 };
 const impacts = new Set(['hull', 'shield', 'break', 'kill']);
 
 export class TargetingFeedback {
@@ -36,15 +36,21 @@ export class TargetingFeedback {
       return;
     }
     if (!impacts.has(e.type) || !(e.damage > 0) || !e.target || e.target === this.a.id) return;
-    let type = e.type;
+    this.impact(e.type, e.position, f, s, e.critical, e.weapon === 'Missile');
+  }
+
+  impact(type, position, f, s, critical = false, missile = false) {
     if (type === 'kill') {
       if (!s.killFeedback) return;
       this.killAt = f.time;
-      this.destroyedAt.copy(e.position);
-    } else if (e.critical && s.criticalFeedback) type = 'critical';
+      this.destroyedAt.copy(position);
+    } else if (critical && s.criticalFeedback) type = 'critical';
     else if ((type === 'shield' || type === 'break') && !s.shieldFeedback) type = 'hit';
+    // A campaign generator's destruction may also drop its barrier.
+    // Keep the break marker and the collapsing destruction bracket.
+    if (!this.a && this.marker?.type === 'break' && type === 'kill' && this.hitAt === f.time) return;
     if (this.marker && f.time - this.hitAt < s.aggregation && priorities[type] <= priorities[this.marker.type]) return;
-    this.marker = { type, missile: e.weapon === 'Missile', age: 0 };
+    this.marker = { type, missile, age: 0 };
     this.hitAt = f.time;
     this.audio.play(type === 'hull' ? 'hit' : type);
   }

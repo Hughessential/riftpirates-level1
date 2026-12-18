@@ -80,7 +80,7 @@ const choices = (attr, label, options) =>
 const hint = (text) => `<p class="labHint">${text}</p>`;
 const palette = choices('palette', 'Palette', options(Object.keys(palettes)) + '<option disabled>Custom</option>');
 
-function field(k, s, attr = 'tg', player = false) {
+export function field(k, s, attr = 'tg', player = false) {
   const label = player && k === 'lime' ? 'Reticle color' : s.label;
   const data = `data-${attr}="${k}" aria-label="${label}"`;
   const size = `min="${s.min}" max="${s.max}" step="${s.step}"`;

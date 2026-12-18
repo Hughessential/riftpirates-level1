@@ -82,6 +82,8 @@ export function weaponPowerSignature(stats = {}, context = {}) {
     color, sound, shape, modifiers, weaponRanks };
 }
 
+export const projectileRadius = (style, growth) => style.radius * Math.min(1.3, 1 + growth * .06);
+
 /** Ranks grow visible dimensions, silhouette and trails without unbounded bloom. */
 export function projectileAppearance(weapon = 'pulse', { rank: level = 1, power = 0, signature = null, crit = false } = {}) {
   const style = WEAPON_STYLES[weapon] || WEAPON_STYLES.pulse;
@@ -96,6 +98,6 @@ export function projectileAppearance(weapon = 'pulse', { rank: level = 1, power 
     trail: style.trail * Math.min(2, 1 + growth * .23 + reactor),
     shape: pulse ? signature.shape : style.shape,
     rank: Math.max(1, Number(level) || 1), power: Math.max(0, Number(power) || 0),
-    radius: style.radius * Math.min(1.3, 1 + growth * .06), brightness: Math.min(1.85, 1.28 + growth * .08 + reactor),
+    radius: projectileRadius(style, growth), brightness: Math.min(1.85, 1.28 + growth * .08 + reactor),
   };
 }
