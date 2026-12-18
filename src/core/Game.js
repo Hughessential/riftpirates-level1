@@ -444,7 +444,7 @@ export class Game {
       return this.arena.syncMusic();
     }
     this.ultraUltimate?.syncAudio(true);
-    Audio2.setMusicPaused('game', this.paused);
+    Audio2.setMusicPaused('game', this.paused && $('pauseScreen').classList.contains('hidden'));
     Audio2.setMusicPaused('lab', this.testing.audioPaused);
     Audio2.setLabMute(this.testing.developer && this.testing.settings.audioPaused);
     Audio2.setMusicPaused('background', document.hidden);
@@ -648,6 +648,7 @@ export class Game {
     // P has already frozen the action silently. A second P still resumes.
     if (this.paused && showMenu && pauseScreen.classList.contains('hidden')) {
       pauseScreen.classList.remove('hidden');
+      this.syncMusicPause();
       Input.enabled = false;
       return;
     }
@@ -657,12 +658,7 @@ export class Game {
     pauseScreen.classList.toggle('hidden', !this.paused || !showMenu);
     if (this.paused) this.upgradeScreen.cancelHoldForPause();
     Input.enabled = !this.paused && !this.director.inUpgrade && !this.director.intro.active;
-    if (this.paused) {
-      Audio2.pauseMusic();
-    } else {
-      Audio2.resume();
-      Audio2.resumeMusic();
-    }
+    if (!this.paused) Audio2.resume();
     this.syncMusicPause();
   }
 
@@ -703,7 +699,7 @@ export class Game {
       this.testing.fps += (1 / this._presentationDt - this.testing.fps) * .05;
     }
     this.syncMusicPause();
-    Audio2.update(rawDt);
+    Audio2.update(rawDt, this.paused || this.optionsMenu?.dialog.open);
     // gamepad is polled every frame — even while paused, so Start can resume
     Input.pollGamepad();
     this.controllerMenus?.update();

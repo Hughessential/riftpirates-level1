@@ -115,6 +115,7 @@ export class AudioManagerImpl {
     this._fades = [];
     this.musicOwner = null;
     this._generation = 0;
+    this._menuGain = 1;
     this._desired = null;
     this._pauseReasons = new Set();
     this._shuffleBag = [];
@@ -361,7 +362,7 @@ export class AudioManagerImpl {
   }
 
   _applyLevel(entry, { immediate = false } = {}) {
-    const volume = Math.max(0, Math.min(1, entry.level * entry.tail));
+    const volume = Math.max(0, Math.min(1, entry.level * entry.tail * this._menuGain));
     if (entry.gain) {
       if (entry._levelTarget === volume && !immediate) return;
       entry._levelTarget = volume;
@@ -553,8 +554,12 @@ export class AudioManagerImpl {
     for (const k of Object.keys(this.music)) this.music[k].el.playbackRate = 1;
   }
 
-  update(dt) {
+  update(dt, menuOpen = false) {
     if (this._pauseReasons.size) return;
+    // Fade by about 2 dB over 350 ms, reversing smoothly if the menu toggles.
+    const target = menuOpen ? .8 : 1;
+    const step = Math.max(0, dt) * .2 / .35;
+    this._menuGain += Math.max(-step, Math.min(step, target - this._menuGain));
     const clock = this.ctx?.state === 'running' ? this.ctx.currentTime : null;
     for (let i = this._fades.length - 1; i >= 0; i--) {
       const f = this._fades[i];

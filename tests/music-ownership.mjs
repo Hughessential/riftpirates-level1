@@ -46,6 +46,15 @@ a.update(1);
 assert.ok(a.music.title.el.src.includes(encodeURIComponent(MUSIC_FILES.title)));
 assert.equal(a.music.title.el.volume, volumeToGain(.75) * AUDIO_OUTPUT.musicTrim,
   'Element fallback honors the saved fresh-install music default and global trim');
+const fullVolume = a.music.title.el.volume;
+a.update(.175, true);
+assert.ok(Math.abs(a.music.title.el.volume - fullVolume * .9) < 1e-6);
+a.update(.35, true);
+assert.ok(Math.abs(a.music.title.el.volume - fullVolume * .8) < 1e-6);
+a.update(.175);
+assert.ok(Math.abs(a.music.title.el.volume - fullVolume * .9) < 1e-6);
+a.update(.35);
+assert.equal(a.music.title.el.volume, fullVolume);
 a.playGameplay(0);
 a.update(1);
 const first = a.currentMusic;

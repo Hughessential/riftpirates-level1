@@ -109,7 +109,7 @@ try {
   assert.equal(await page.evaluate(() => document.activeElement.id), 'optionsBtn', 'Escape restores focus to Options');
 
   await launchRun(page); await page.click('#pauseBtn');
-  const paused = await page.evaluate(() => ({ time: window.RIFT.runTime, owner: window.RIFT.audio.musicOwner }));
+  const paused = await page.evaluate(() => ({ position: window.RIFT.audio.music[window.RIFT.audio.currentMusic].el.currentTime, time: window.RIFT.runTime, owner: window.RIFT.audio.musicOwner }));
   await page.focus('#musicVolume2'); await page.keyboard.press('ArrowLeft');
   await page.focus('#sfxTgl2'); await page.keyboard.press('Space');
   await new Promise(resolve => setTimeout(resolve, 150));
@@ -120,10 +120,16 @@ try {
       top: r.top, bottom: r.bottom, hiddenTitleLevel: document.getElementById('musicVolume').value };
   });
   assert.equal(updated.paused, true); assert.equal(updated.time, paused.time); assert.equal(updated.owner, paused.owner);
+  await page.waitForFunction(position => {
+    const a = window.RIFT.audio;
+    return a.music[a.currentMusic].el.currentTime > position;
+  }, {}, paused.position);
   assert.equal(updated.level, .98); assert.equal(updated.hiddenTitleLevel, '98');
   assert.equal(updated.sfx, 0); assert.equal(updated.gain, 0);
   assert.ok(updated.top >= 0 && updated.bottom <= 800, 'Pause mixer stays inside the viewport');
+  await page.waitForFunction(() => window.RIFT.audio._menuGain === .8);
   await page.focus('#musicVolume2'); await page.keyboard.press('Escape');
+  await page.waitForFunction(() => window.RIFT.audio._menuGain === 1);
   assert.equal(await page.evaluate(() => window.RIFT.paused), false, 'Escape remains available while adjusting audio');
 
   await page.reload({ waitUntil: 'domcontentloaded' }); await ready();

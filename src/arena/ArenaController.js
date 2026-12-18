@@ -92,10 +92,7 @@ export class ArenaController {
     window.addEventListener('pagehide', () => this.net?.disconnect(), { signal: this.abort.signal });
   }
   syncMusic() {
-    this.game.audio.setMusicPaused(
-      'crucible',
-      this.settings.mute || (!this.options?.open && (this.paused || !this.running)),
-    );
+    this.game.audio.setMusicPaused('crucible', this.settings.mute);
     this.game.audio.setLabMute(this.settings.mute);
     this.powers.syncAudio();
   }
@@ -314,7 +311,7 @@ export class ArenaController {
       this.audio.update(0);
       return;
     }
-    this.game.audio.update(dt);
+    this.game.audio.update(dt, this.menu || this.paused || this.options.open);
     const t0 = performance.now();
     this.frameMs = real * 1000;
     this.fps += (1 / Math.max(real, 0.001) - this.fps) * (this.frames.length ? 0.1 : 1);

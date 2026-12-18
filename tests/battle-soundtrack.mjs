@@ -83,7 +83,7 @@ try {
     console.log(`${combat}: official boss theme continues from intro`);
   }
   await page.evaluate(() => window.RIFT.togglePause());
-  assert.equal(await page.evaluate(() => window.RIFT.audio.music.battle.el.paused), true);
+  assert.equal(await page.evaluate(() => window.RIFT.audio.music.battle.el.paused), false);
   await page.evaluate(() => window.RIFT.togglePause());
   await page.waitForFunction(() => !window.RIFT.audio.music.battle.el.paused);
   await page.evaluate(() => {

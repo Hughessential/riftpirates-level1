@@ -66,7 +66,7 @@ try {
     ordinaryDebris: window.RIFT.env.livingDebris.group.visible })),
     { guardians: false, ordinaryDebris: false }, 'The escape clears ordinary scenery for readable collapse lanes');
 
-  // Gameplay clock, route, shield lockout and sound all hold through pause.
+  // Gameplay clock, route, shield lockout hold while menu music continues.
   const pause = await page.evaluate(() => {
     const g = window.RIFT;
     g.player.shield = 0; g.player.shieldBroken = true; g.player.timeSinceHit = 0;
@@ -78,7 +78,7 @@ try {
     g.togglePause();
     Object.defineProperty(document, 'hidden', { configurable: true, value: true });
     document.dispatchEvent(new Event('visibilitychange'));
-    const backgroundPaused = g.paused;
+    const backgroundPaused = g.paused && g.audio.music.escape.el.paused;
     delete document.hidden;
     document.dispatchEvent(new Event('visibilitychange'));
     const staysPaused = g.paused;
@@ -86,7 +86,7 @@ try {
     return { before, after, soundPaused, backgroundPaused, staysPaused };
   });
   assert.deepEqual(pause.after, pause.before);
-  assert.ok(pause.soundPaused && pause.backgroundPaused && pause.staysPaused,
+  assert.ok(!pause.soundPaused && pause.backgroundPaused && pause.staysPaused,
     'Background tabs pause music/time and require deliberate resume');
 
   // Reaching route distance outside the aperture is not victory; steering into
